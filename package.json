@@ -1,16 +1,14 @@
 {
-  "name": "rafiq-altathbit",
-  "version": "21.3.0",
-  "description": "رفيق التثبيت v19.1 — واجهة موبايل أصلية بشريط سفلي + مزامنة Firebase + أيقونة رسمية + إشعارات خارجية",
+  "name": "mutabaat-center",
+  "version": "5.0.0",
   "private": true,
+  "description": "تطبيق متابعة السنتر — حضور وغياب ومصاريف ومزامنة سحابية",
   "scripts": {
-    "cap:sync": "npx cap sync android"
+    "sync": "npx cap sync android"
   },
   "dependencies": {
-    "@capacitor/core": "^6.1.2",
     "@capacitor/android": "^6.1.2",
-    "@capacitor/local-notifications": "^6.1.1",
-    "@capacitor/status-bar": "^6.0.2"
+    "@capacitor/core": "^6.1.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.2"
