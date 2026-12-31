@@ -23,6 +23,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Download libraries
+        run: |
+          mkdir -p www/lib && cd www/lib
+          curl -fsSLO https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js
+          curl -fsSLO https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js
+          curl -fsSLO https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js
+          curl -fsSLO https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js
+          curl -fsSLO https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js
+          curl -fsSLO https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js
+
       - name: Install Capacitor dependencies
         run: npm install
 
