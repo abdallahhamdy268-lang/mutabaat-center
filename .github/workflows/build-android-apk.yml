@@ -1,1 +1,54 @@
+name: Build Android APK (متابعة السنتر)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - run: npm install
+      - run: |
+          if [ ! -d "android" ]; then npx cap add android; fi
+          npx cap sync android
+      - run: |
+          python3 -c "import PIL" 2>/dev/null || pip3 install --quiet pillow
+          python3 - << 'PYEOF'
+          import os
+          from PIL import Image
+          mp = 'android/app/src/main/AndroidManifest.xml'
+          xml = open(mp, encoding='utf-8').read()
+          if 'android.permission.CAMERA' not in xml:
+              xml = xml.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />')
+              open(mp, 'w', encoding='utf-8').write(xml)
+          if os.path.exists('www/icons/icon-512.png'):
+              src = Image.open('www/icons/icon-512.png').convert('RGBA')
+              for f, sz in {'mipmap-mdpi':48,'mipmap-hdpi':72,'mipmap-xhdpi':96,'mipmap-xxhdpi':144,'mipmap-xxxhdpi':192}.items():
+                  d = os.path.join('android/app/src/main/res', f)
+                  if os.path.isdir(d):
+                      r = src.resize((sz, sz), Image.Resampling.LANCZOS)
+                      for n in ('ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png'):
+                          r.save(os.path.join(d, n), 'PNG')
+              anydpi = 'android/app/src/main/res/mipmap-anydpi-v26'
+              if os.path.isdir(anydpi):
+                  for fn in os.listdir(anydpi): os.remove(os.path.join(anydpi, fn))
+          PYEOF
+      - run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutabaat-center-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
 
