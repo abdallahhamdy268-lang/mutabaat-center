@@ -1,0 +1,26 @@
+{
+  "name": "متابعة السنتر",
+  "short_name": "متابعة السنتر",
+  "description": "نظام متابعة الحضور والغياب والمصاريف والامتحانات الشاملة مع مزامنة سحابية",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F4F2EC",
+  "theme_color": "#1E3A5F",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

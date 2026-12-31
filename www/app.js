@@ -1,0 +1,1956 @@
+/* ==========================================================================
+   نظام متابعة السنتر — النسخة الرابعة النهائية (V4 Bento UX-First)
+   مجموعات شهرية + اختيار الحصة المفتوحة + التعويض + الحصص الإضافية + الامتحانات الشاملة
+   + دفتر المتأخرات + حارس أرقام أولياء الأمور + مزامنة Firebase بـ workspaceId موحّد
+   ========================================================================== */
+(function () {
+  'use strict';
+  const E = window.DarsEngine;
+  const Cloud = window.DarsFirebaseSync;
+  const STORAGE_KEY = 'mutabaat_center_bento_v5';
+  const TODAY = E.getLocalToday();
+  const THIS_MONTH = E.getLocalMonth();
+
+  const ICONS = {
+    home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>`,
+    exam: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
+    users: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+    wallet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>`,
+    settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    qr: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3h-1"/><path d="M14 20h6"/></svg>`,
+    lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+    moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
+    sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`,
+    whatsapp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`,
+    printer: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`,
+    receipt: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>`,
+    plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+    check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+    help: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+    download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`
+  };
+
+  function prevMonthOf(ym) {
+    const [y, m] = ym.split('-').map(Number);
+    return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  }
+
+  function buildInitialData() {
+    const prevM = prevMonthOf(THIS_MONTH);
+    return {
+      mode: 'light',
+      muted: false,
+      firebaseConfigText: '',
+      cloudConnected: false,
+      cloudWorkspaceId: 'istishari_center',
+      activeSession: { teacherId: 't_abdullah', role: 'owner', assistantId: null, assistantName: '' },
+      teachers: {
+        t_abdullah: {
+          id: 't_abdullah',
+          workspaceId: 'istishari_center',
+          name: 'أ/ عبدالله حمدي (الاستشاري)',
+          shortName: 'ع',
+          subject: 'فلسفة ومنطق وعلم نفس',
+          theme: 'navy',
+          ownerPin: '1111',
+          assistantCanSeeRevenue: false,
+          assistants: [
+            { id: 'asst_1', name: 'أ/ سارة (السكرتيرة)', email: 'sara@center.app', pin: '2222', active: true }
+          ],
+          groups: [
+            { id: 'g1', name: 'أولى ثانوي — سبت وثلاثاء 3م', grade: 'أولى ثانوي', monthlyFee: 200 },
+            { id: 'g2', name: 'تانية ثانوي — أحد وأربعاء 5م', grade: 'تانية ثانوي', monthlyFee: 220 }
+          ],
+          students: [
+            { id: 's1', code: '101', name: 'يوسف أحمد محمود', phone: '01011223344', parentPhone: '01099887766', parentVerified: true, groupId: 'g1', joinedMonth: prevM, note: '' },
+            { id: 's2', code: '102', name: 'مريم طارق حسن', phone: '01122334455', parentPhone: '01155667788', parentVerified: false, groupId: 'g1', joinedMonth: prevM, note: 'متابعة واجب المنطق' },
+            { id: 's3', code: '103', name: 'عمر خالد السيد', phone: '01233445566', parentPhone: '01277889900', parentVerified: true, groupId: 'g1', joinedMonth: THIS_MONTH, note: '' },
+            { id: 's4', code: '104', name: 'سلمى إبراهيم نبيل', phone: '01044556677', parentPhone: '01088776655', parentVerified: true, groupId: 'g2', joinedMonth: prevM, note: '' },
+            { id: 's5', code: '105', name: 'مصطفى أشرف كمال', phone: '01555667788', parentPhone: '01599001122', parentVerified: false, groupId: 'g2', joinedMonth: THIS_MONTH, note: '' }
+          ],
+          attendance: [
+            { id: 'att_1', studentId: 's1', date: TODAY, status: 'present', sessionGroupId: 'g1', isMakeup: false, gradeScore: '18', gradeMax: '20', recordedBy: 'أ/ سارة (السكرتيرة)' },
+            { id: 'att_2', studentId: 's3', date: TODAY, status: 'present', sessionGroupId: 'g1', isMakeup: false, gradeScore: '20', gradeMax: '20', recordedBy: 'أ/ سارة (السكرتيرة)' }
+          ],
+          payments: [
+            { id: 'pay_0', serial: 'RCP-2611-001', studentId: 's1', month: prevM, amount: 200, paidAt: prevM + '-05', recordedBy: 'أ/ سارة (السكرتيرة)' },
+            { id: 'pay_1', serial: 'RCP-2612-001', studentId: 's1', month: THIS_MONTH, amount: 200, paidAt: TODAY, recordedBy: 'أ/ سارة (السكرتيرة)' },
+            { id: 'pay_2', serial: 'RCP-2612-002', studentId: 's3', month: THIS_MONTH, amount: 200, paidAt: TODAY, recordedBy: 'أ/ سارة (السكرتيرة)' },
+            { id: 'pay_3', serial: 'RCP-2611-002', studentId: 's4', month: prevM, amount: 220, paidAt: prevM + '-07', recordedBy: 'أ/ عبدالله حمدي (الاستشاري)' },
+            { id: 'pay_4', serial: 'RCP-2612-003', studentId: 's4', month: THIS_MONTH, amount: 220, paidAt: TODAY, recordedBy: 'أ/ عبدالله حمدي (الاستشاري)' }
+          ],
+          extraPayments: [],
+          booklets: [
+            { id: 'bk_1', title: 'مذكرة الفصل الأول (شرح)', price: 50, grade: 'أولى ثانوي' },
+            { id: 'bk_2', title: 'مذكرة المراجعة النهائية', price: 40, grade: 'تانية ثانوي' }
+          ],
+          bookletPayments: [
+            { id: 'bp_1', serial: 'RCP-BK-001', studentId: 's1', bookletId: 'bk_1', amount: 50, paidAt: TODAY, recordedBy: 'أ/ سارة (السكرتيرة)' }
+          ],
+          absentNotified: {},
+          exams: [
+            { id: 'ex_1', title: 'امتحان الوحدة الأولى (شامل)', date: prevM + '-20', groupId: 'all', maxScore: 50, scores: { s1: 44, s2: 39, s3: 46, s4: 48 } },
+            { id: 'ex_2', title: 'امتحان نصف الشهر الثاني', date: TODAY, groupId: 'all', maxScore: 50, scores: { s1: 47, s3: 49, s4: 46 } }
+          ],
+          templates: {
+            present: 'ولي أمر الطالب/ {student} المحترم،\nنحيطكم علماً بحضور {student} حصة {subject} اليوم ({date}) مع {teacher}.{makeup}{grade}\nحالة الاشتراك: {payment}.',
+            absent: 'ولي أمر الطالب/ {student} المحترم،\nنحيطكم علماً بتغيّب {student} عن حصة {subject} اليوم ({date}) مع {teacher}.\nنرجو التواصل للاطمئنان أو حجز حصة تعويض.',
+            receipt: 'إيصال سداد رسمي ({serial})\nالأستاذ: {teacher}\nالطالب: {student} (كود #{code})\nالبيان: {period}\nالمبلغ المدفوع: {amount} ج.م\nتاريخ التحصيل الفعلي: {date}\nشكراً لتعاونكم.',
+            exam: 'ولي أمر الطالب/ {student} المحترم،\nنتيجة {exam} في مادة {subject} مع {teacher}:\nالدرجة: {score} من {max} ({pct}%).{prev}\nنتمنى له دوام التفوق.'
+          }
+        },
+        t_colleague: {
+          id: 't_colleague',
+          workspaceId: 'colleague_arabic',
+          name: 'أ/ محمد سمير (زميل)',
+          shortName: 'م',
+          subject: 'اللغة العربية',
+          theme: 'emerald',
+          ownerPin: '3333',
+          assistantCanSeeRevenue: false,
+          assistants: [],
+          groups: [
+            { id: 'cg1', name: 'تالتة ثانوي — سبت وثلاثاء 6م', grade: 'تالتة ثانوي', monthlyFee: 250 }
+          ],
+          students: [
+            { id: 'cs1', code: '201', name: 'نور الدين وائل', phone: '01033334444', parentPhone: '01033335555', parentVerified: true, groupId: 'cg1', joinedMonth: THIS_MONTH, note: '' },
+            { id: 'cs2', code: '202', name: 'هاجر محمد عادل', phone: '01144445555', parentPhone: '01144446666', parentVerified: true, groupId: 'cg1', joinedMonth: prevM, note: '' }
+          ],
+          attendance: [
+            { id: 'catt_1', studentId: 'cs1', date: TODAY, status: 'present', sessionGroupId: 'cg1', isMakeup: false, gradeScore: '', gradeMax: '20', recordedBy: 'أ/ محمد سمير (زميل)' }
+          ],
+          payments: [
+            { id: 'cpay_1', serial: 'RCP-2612-001', studentId: 'cs1', month: THIS_MONTH, amount: 250, paidAt: TODAY, recordedBy: 'أ/ محمد سمير (زميل)' }
+          ],
+          extraPayments: [],
+          booklets: [{ id: 'cbk_1', title: 'مذكرة النحو والبلاغة', price: 60, grade: 'تالتة ثانوي' }],
+          bookletPayments: [],
+          absentNotified: {},
+          exams: [
+            { id: 'cex_1', title: 'امتحان النحو الشامل (كل أسبوعين)', date: TODAY, groupId: 'cg1', maxScore: 60, scores: { cs1: 55, cs2: 52 } }
+          ],
+          templates: {
+            present: 'ولي أمر الطالب/ {student} المحترم،\nحضر {student} حصة {subject} اليوم ({date}) مع {teacher}.{makeup}{grade}\nالاشتراك: {payment}.',
+            absent: 'ولي أمر الطالب/ {student} المحترم،\nتغيّب {student} عن حصة {subject} اليوم ({date}) مع {teacher}.',
+            receipt: 'إيصال سداد ({serial})\nالطالب: {student}\nالبيان: {period}\nالمبلغ: {amount} ج.م\nالتاريخ: {date}.',
+            exam: 'ولي أمر الطالب/ {student}،\nنتيجة {exam} ({subject}): {score} من {max} ({pct}%).{prev}'
+          }
+        }
+      }
+    };
+  }
+
+  let state = loadState();
+  const ui = {
+    locked: false,
+    pinBuffer: '',
+    pinError: '',
+    tab: 'home',
+    activeDate: TODAY,
+    activeSessionGroupId: '',
+    activeGradeFilter: 'all',
+    homeView: 'sheet',
+    rushFilter: '',
+    activeBookletId: '',
+    tourActive: false,
+    tourStep: 0,
+    extraSessionFee: 0,
+    extraSessionTitle: 'حصة مراجعة إضافية',
+    activeStudentId: null,
+    cmdQuery: '',
+    studentsSubTab: 'students',
+    studentsGroupFilter: 'all',
+    selectedStudentId: null,
+    paymentsMonth: THIS_MONTH,
+    paymentsFilter: 'all',
+    selectedExamId: null,
+    activeQrScanner: null
+  };
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.teachers && parsed.activeSession) return parsed;
+      }
+    } catch (e) {}
+    return buildInitialData();
+  }
+
+  function getTeacher() {
+    const t = state.teachers[state.activeSession.teacherId] || Object.values(state.teachers)[0];
+    if (!t.absentNotified) t.absentNotified = {};
+    if (!t.extraPayments) t.extraPayments = [];
+    if (!t.exams) t.exams = [];
+    if (!t.booklets) t.booklets = [];
+    if (!t.bookletPayments) t.bookletPayments = [];
+    return t;
+  }
+
+  function ensureActiveSessionGroup(t) {
+    if (ui.activeSessionGroupId === 'extra') return 'extra';
+    if (ui.activeSessionGroupId && t.groups.some(g => g.id === ui.activeSessionGroupId)) return ui.activeSessionGroupId;
+    ui.activeSessionGroupId = t.groups[0] ? t.groups[0].id : 'extra';
+    return ui.activeSessionGroupId;
+  }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    const t = getTeacher();
+    const wid = t.workspaceId || state.cloudWorkspaceId || t.id;
+    if (state.cloudConnected && Cloud && Cloud.isReady() && wid) {
+      Cloud.pushWorkspaceData(wid, t).catch(() => {});
+    }
+  }
+
+  function isOwner() { return state.activeSession.role === 'owner'; }
+  function currentActorName() { return isOwner() ? getTeacher().name : (state.activeSession.assistantName || 'مساعد'); }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 3000);
+  }
+
+  /* ==========================================================================
+     GLOBAL HARDWARE BARCODE/QR SCANNER (USB / Bluetooth HID)
+     ========================================================================== */
+  let hidBuf = '', hidLast = 0;
+  document.addEventListener('keydown', (e) => {
+    if (ui.locked || document.getElementById('modalBackdrop').classList.contains('open')) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+    const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    if (isInput && e.target.id !== 'cmdInput') return;
+
+    const now = Date.now();
+    if (now - hidLast > 80) hidBuf = '';
+    hidLast = now;
+
+    if (e.key === 'Enter' && hidBuf.length >= 2) {
+      e.preventDefault();
+      handleScannedCode(hidBuf.trim(), true);
+      hidBuf = '';
+      return;
+    }
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) hidBuf += e.key;
+  });
+
+  function handleScannedCode(raw, fromHardware) {
+    const clean = String(raw || '').replace(/^#/, '').trim().toLowerCase();
+    if (!clean) return;
+    const t = getTeacher();
+    const s = t.students.find(x => x.code.toLowerCase() === clean) || t.students.find(x => x.name.toLowerCase().includes(clean));
+    if (!s) {
+      E.playChime('error', state.muted);
+      showToast(`لم يتم العثور على طالب بالكود: ${raw}`);
+      return;
+    }
+    ui.activeStudentId = s.id;
+    ui.cmdQuery = '';
+    if (ui.tab !== 'home' && ui.tab !== 'exams') ui.tab = 'home';
+
+    if (ui.tab === 'home') {
+      const sessGid = ensureActiveSessionGroup(t);
+      const makeup = E.isMakeupAttendance(s, sessGid);
+      recordAttendance(s.id, ui.activeDate, sessGid, null, null);
+      E.playChime('success', state.muted);
+      const unpaid = E.getUnpaidMonthsForStudent(t, s, ui.activeDate.slice(0, 7));
+      const makeupTxt = makeup ? ' (حضور تعويض ✓)' : '';
+      const arrTxt = unpaid.length ? ` • عليه ${unpaid.length} شهر` : ' • خالص ✓';
+      showToast(`${fromHardware ? 'قارئ خارجي: ' : ''}${s.name}${makeupTxt}${arrTxt}`);
+    } else if (ui.tab === 'exams') {
+      E.playChime('success', state.muted);
+      showToast(`تم تحديد ${s.name} لرصد درجة الامتحان`);
+    }
+    renderApp();
+  }
+
+  /* ==========================================================================
+     PIN LOGIN GATE (Real 4-Digit Switcher)
+     ========================================================================== */
+  function matchPinAccount(pin) {
+    for (const t of Object.values(state.teachers)) {
+      if (t.ownerPin === pin) return { teacherId: t.id, role: 'owner', assistantId: null, assistantName: '' };
+      for (const a of (t.assistants || [])) {
+        if (a.active && a.pin === pin) return { teacherId: t.id, role: 'assistant', assistantId: a.id, assistantName: a.name };
+      }
+    }
+    return null;
+  }
+
+  function renderLoginGate() {
+    const t = getTeacher();
+    const dots = [0, 1, 2, 3].map(i => `<span class="pin-dot ${i < ui.pinBuffer.length ? 'filled' : ''}"></span>`).join('');
+    document.getElementById('rootMount').innerHTML = `
+      <div class="login-gate">
+        <div class="login-card">
+          <div class="login-logo">${E.escHtml(t.shortName || 'م')}</div>
+          <h1 class="login-title">متابعة السنتر</h1>
+          <p class="login-sub">أدخل رمز PIN الخاص بك للدخول إلى مساحة عملك</p>
+          <div class="pin-dots">${dots}</div>
+          <div class="pin-err">${E.escHtml(ui.pinError)}</div>
+          <div class="numpad">
+            ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" class="num-key" data-pnum="${n}">${n}</button>`).join('')}
+            <button type="button" class="num-key fn" data-pfn="clear">مسح</button>
+            <button type="button" class="num-key" data-pnum="0">0</button>
+            <button type="button" class="num-key fn" data-pfn="back">⌫</button>
+          </div>
+          <div class="pin-hints">
+            <div class="pin-hint-title">أكواد الدخول التجريبية (يمكنك تغييرها من الإعدادات):</div>
+            <div class="pin-hint-pills">
+              <button type="button" class="pin-hint-pill" data-pquick="1111">أ/ عبدالله: 1111</button>
+              <button type="button" class="pin-hint-pill" data-pquick="2222">السكرتيرة: 2222</button>
+              <button type="button" class="pin-hint-pill" data-pquick="3333">زميل (عربي): 3333</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    const tryUnlock = (pin) => {
+      const m = matchPinAccount(pin);
+      if (m) {
+        state.activeSession = m;
+        ui.locked = false; ui.pinBuffer = ''; ui.pinError = ''; ui.tab = 'home'; ui.activeStudentId = null; ui.activeSessionGroupId = '';
+        saveState(); E.playChime('success', state.muted); renderApp();
+      } else {
+        ui.pinError = 'رمز الدخول غير صحيح، حاول مرة أخرى'; ui.pinBuffer = '';
+        E.playChime('error', state.muted); renderLoginGate();
+      }
+    };
+    document.querySelectorAll('[data-pnum]').forEach(b => b.addEventListener('click', () => {
+      if (ui.pinBuffer.length >= 4) return;
+      ui.pinBuffer += b.getAttribute('data-pnum'); ui.pinError = '';
+      if (ui.pinBuffer.length === 4) tryUnlock(ui.pinBuffer);
+      else renderLoginGate();
+    }));
+    document.querySelectorAll('[data-pfn]').forEach(b => b.addEventListener('click', () => {
+      const fn = b.getAttribute('data-pfn');
+      ui.pinBuffer = fn === 'clear' ? '' : ui.pinBuffer.slice(0, -1); ui.pinError = '';
+      renderLoginGate();
+    }));
+    document.querySelectorAll('[data-pquick]').forEach(b => b.addEventListener('click', () => tryUnlock(b.getAttribute('data-pquick'))));
+  }
+
+  /* ==========================================================================
+     MAIN BENTO SHELL
+     ========================================================================== */
+  function renderMainShell() {
+    const t = getTeacher();
+    if (!isOwner() && ui.tab === 'settings') ui.tab = 'home';
+    const navItems = [
+      { id: 'home', label: 'الرئيسية', icon: ICONS.home },
+      { id: 'exams', label: 'الامتحانات', icon: ICONS.exam },
+      { id: 'students', label: 'الطلاب', icon: ICONS.users },
+      { id: 'payments', label: 'المصاريف', icon: ICONS.wallet }
+    ];
+    if (isOwner()) navItems.push({ id: 'settings', label: 'الإعدادات', icon: ICONS.settings });
+
+    let bodyHtml = '';
+    if (ui.tab === 'home') bodyHtml = renderHomeBento();
+    else if (ui.tab === 'exams') bodyHtml = renderExamsView();
+    else if (ui.tab === 'students') bodyHtml = renderStudentsView();
+    else if (ui.tab === 'payments') bodyHtml = renderPaymentsView();
+    else if (ui.tab === 'settings') bodyHtml = renderSettingsView();
+
+    const q = ui.cmdQuery.trim().toLowerCase();
+    const matches = q ? t.students.filter(s => s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || (s.parentPhone || '').includes(q)).slice(0, 6) : [];
+
+    document.getElementById('rootMount').innerHTML = `
+      <div class="app-wrap">
+        <header class="top-shell">
+          <div class="top-row">
+            <div class="brand-pill">
+              <div class="brand-dot">${E.escHtml(t.shortName || 'م')}</div>
+              <div class="brand-text">
+                <h1>${E.escHtml(t.name)}</h1>
+                <span>${isOwner() ? E.escHtml(t.subject) : `السكرتير: ${E.escHtml(currentActorName())}`} • ${state.cloudConnected ? 'متزامن سحابياً 🟢' : 'جاهز للعمل'}</span>
+              </div>
+            </div>
+
+            <nav class="desktop-nav" aria-label="التنقل الرئيسي">
+              ${navItems.map(n => `<button type="button" class="dnav-btn ${ui.tab === n.id ? 'active' : ''}" data-nav="${n.id}">${n.icon}<span>${n.label}</span></button>`).join('')}
+            </nav>
+
+            <div class="top-controls">
+              <button type="button" class="circle-btn help-pulse" id="btnStartTour" title="جولة تعليمات تفاعلية على الأيقونات">${ICONS.help}</button>
+              <button type="button" class="circle-btn" id="btnToggleMode" title="الوضع الليلي / النهاري">${state.mode === 'dark' ? ICONS.sun : ICONS.moon}</button>
+              <button type="button" class="circle-btn" id="btnLockApp" title="قفل الشاشة / تبديل المستخدم بـ PIN">${ICONS.lock}</button>
+            </div>
+          </div>
+
+          <div class="cmd-wrap">
+            <div class="cmd-bar">
+              <input type="text" id="cmdInput" class="cmd-input" value="${E.escHtml(ui.cmdQuery)}" placeholder="اكتب كود الطالب (مثل 101) أو اسمه أو مرّر الكارنيه على القارئ الخارجي..." autocomplete="off" />
+              <button type="button" class="cmd-qr-btn" id="btnCmdQr">${ICONS.qr}<span>مسح QR</span></button>
+            </div>
+            ${matches.length ? `
+              <div style="margin-top:8px; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:6px; box-shadow:var(--shadow-md); display:flex; flex-direction:column; gap:4px;">
+                ${matches.map(s => {
+                  const grp = E.getGroupById(t, s.groupId);
+                  const unpaid = E.getUnpaidMonthsForStudent(t, s, ui.activeDate.slice(0, 7));
+                  return `
+                    <button type="button" data-cmdpick="${s.id}" style="display:flex; justify-content:space-between; align-items:center; width:100%; padding:10px 12px; border:none; background:transparent; border-radius:12px; cursor:pointer; text-align:right; color:var(--text);">
+                      <div>
+                        <div style="font-weight:800; font-size:14px;"><span class="code-tag" style="margin-inline-end:6px;"><bdi>#${E.escHtml(s.code)}</bdi></span>${E.escHtml(s.name)}</div>
+                        <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${E.escHtml(grp ? grp.name : '')}</div>
+                      </div>
+                      <span style="font-size:12px; font-weight:800; color:${unpaid.length ? 'var(--danger)' : 'var(--success)'};">${unpaid.length ? `عليه ${unpaid.length} شهر` : 'خالص ✓'}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+          </div>
+        </header>
+
+        <main id="viewContainer">${bodyHtml}</main>
+      </div>
+
+      <nav class="bottom-nav" style="grid-template-columns: repeat(${navItems.length}, 1fr);" aria-label="شريط التنقل">
+        ${navItems.map(n => `<button type="button" class="bnav-btn ${ui.tab === n.id ? 'active' : ''}" data-nav="${n.id}">${n.icon}<span>${n.label}</span></button>`).join('')}
+      </nav>
+    `;
+
+    document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => {
+      ui.tab = b.getAttribute('data-nav'); renderApp();
+    }));
+    document.getElementById('btnStartTour')?.addEventListener('click', startGuidedTour);
+    document.getElementById('btnToggleMode')?.addEventListener('click', () => {
+      state.mode = state.mode === 'dark' ? 'light' : 'dark'; saveState(); renderApp();
+    });
+    document.getElementById('btnLockApp')?.addEventListener('click', () => {
+      ui.locked = true; ui.pinBuffer = ''; ui.pinError = ''; renderApp();
+    });
+    document.getElementById('btnCmdQr')?.addEventListener('click', openQrScannerModal);
+
+    const cmd = document.getElementById('cmdInput');
+    if (cmd) {
+      cmd.addEventListener('input', (e) => {
+        ui.cmdQuery = e.target.value;
+        const pos = cmd.selectionStart;
+        renderMainShell();
+        const ref = document.getElementById('cmdInput');
+        if (ref) { ref.focus(); ref.setSelectionRange(pos, pos); }
+      });
+      cmd.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && ui.cmdQuery.trim()) {
+          e.preventDefault();
+          handleScannedCode(ui.cmdQuery.trim(), false);
+        }
+      });
+    }
+    document.querySelectorAll('[data-cmdpick]').forEach(b => b.addEventListener('click', () => {
+      ui.activeStudentId = b.getAttribute('data-cmdpick');
+      ui.cmdQuery = '';
+      if (ui.tab !== 'home' && ui.tab !== 'exams') ui.tab = 'home';
+      renderApp();
+    }));
+
+    if (ui.tab === 'home') bindHomeEvents();
+    else if (ui.tab === 'exams') bindExamsEvents();
+    else if (ui.tab === 'students') bindStudentsEvents();
+    else if (ui.tab === 'payments') bindPaymentsEvents();
+    else if (ui.tab === 'settings') bindSettingsEvents();
+  }
+
+  /* ==========================================================================
+     TAB 1: HOME BENTO WORKSPACE (Active Session + Arrears + Makeup + Exams Tile)
+     ========================================================================== */
+  function renderHomeBento() {
+    const t = getTeacher();
+    const date = ui.activeDate;
+    const month = date.slice(0, 7);
+    const sessGid = ensureActiveSessionGroup(t);
+    const isExtra = sessGid === 'extra';
+    const sessGroup = !isExtra ? E.getGroupById(t, sessGid) : null;
+    const ms = E.computeMonthlySummary(t, month, 'all');
+    const canSeeRev = isOwner() || t.assistantCanSeeRevenue;
+
+    // Group-scoped attendance & absents!
+    const groupStudents = isExtra ? t.students : t.students.filter(s => s.groupId === sessGid);
+    const absents = E.getSessionAbsents(t, date, sessGid);
+    const unsentAbsents = absents.filter(s => !(t.absentNotified && t.absentNotified[`${date}_${s.id}`]));
+    const presentTodayCount = t.attendance.filter(a => a.date === date && a.status === 'present' && (isExtra ? a.sessionGroupId === 'extra' : (a.sessionGroupId === sessGid || (!a.sessionGroupId && groupStudents.some(gs => gs.id === a.studentId))))).length;
+
+    const active = (ui.activeStudentId && t.students.find(s => s.id === ui.activeStudentId)) || groupStudents[0] || t.students[0] || null;
+    const quickChips = (groupStudents.length ? groupStudents : t.students).slice(0, 7);
+
+    let heroHtml = `<div class="empty-state">أضف أول طالب لتبدأ العمل فوراً.</div>`;
+    if (active) {
+      const rec = t.attendance.find(a => a.studentId === active.id && a.date === date) || null;
+      const grp = E.getGroupById(t, active.groupId);
+      const unpaidMonths = E.getUnpaidMonthsForStudent(t, active, month);
+      const isPaidAll = unpaidMonths.length === 0;
+      const totalArrears = unpaidMonths.reduce((sum, u) => sum + u.fee, 0);
+      const willBeMakeup = E.isMakeupAttendance(active, sessGid);
+      const extraPaidToday = isExtra && t.extraPayments.some(ep => ep.studentId === active.id && ep.date === date);
+
+      heroHtml = `
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+            <span style="font-size:13px; color:var(--accent); font-weight:800;">
+              ${isExtra ? `حصة إضافية (${E.escHtml(ui.extraSessionTitle)})` : `الحصة المفتوحة: ${E.escHtml(sessGroup ? sessGroup.name : '')}`} • ${E.formatDateAr(date)}
+            </span>
+            <input type="date" id="bentoDatePick" value="${E.escHtml(date)}" style="background:rgba(255,255,255,0.12); color:#FFFFFF; border:1px solid rgba(255,255,255,0.2); border-radius:10px; padding:4px 10px; font-size:12px; font-weight:700;" />
+          </div>
+
+          <div class="chips-row" style="margin-bottom:14px;">
+            ${quickChips.map(s => `
+              <button type="button" class="hero-chip ${s.id === active.id ? 'active' : ''}" data-bpick="${s.id}">
+                <bdi>#${E.escHtml(s.code)}</bdi> ${E.escHtml(s.name.split(' ')[0])}
+              </button>
+            `).join('')}
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+            <div>
+              <div style="font-size:24px; font-weight:900; line-height:1.3;">${E.escHtml(active.name)}</div>
+              <div class="muted" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                <span>${E.escHtml(grp ? grp.name : 'بدون مجموعة')}</span>
+                <button type="button" class="badge-verified ${active.parentVerified ? 'yes' : 'no'}" id="btnToggleVerifyPhone" title="اضغط لتأكيد رقم ولي الأمر">
+                  ${active.parentVerified ? '✓ رقم ولي الأمر موثّق' : '⚠ رقم ولي الأمر غير موثّق'}
+                </button>
+              </div>
+            </div>
+            <span style="background:var(--accent); color:#141B2D; font-weight:900; padding:4px 12px; border-radius:10px; font-size:14px;"><bdi>#${E.escHtml(active.code)}</bdi></span>
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px;">
+            <span style="background:${isPaidAll ? 'rgba(34,197,94,0.22)' : 'rgba(239,68,68,0.25)'}; color:${isPaidAll ? '#4ADE80' : '#FCA5A5'}; padding:4px 12px; border-radius:999px; font-size:13px; font-weight:800;">
+              ${isPaidAll
+                ? `خالص حتى ${E.formatMonthAr(month)} ✓`
+                : `متأخر: ${unpaidMonths.map(u => u.label.split(' ')[0]).join(' + ')} (${totalArrears} ج.م)`}
+            </span>
+            <span style="background:rgba(255,255,255,0.12); color:#FFFFFF; padding:4px 12px; border-radius:999px; font-size:13px; font-weight:700;">
+              ${rec ? (rec.isMakeup ? 'حاضر (تعويض) ✓' : 'حاضر اليوم ✓') : 'لم يُحضّر بعد'}
+            </span>
+            ${willBeMakeup ? `<span class="badge-makeup">⇄ تعويض من مجموعة أخرى</span>` : ''}
+            ${rec ? `<button type="button" class="btn-undo-hero" id="btnUndoAttend">تراجع / إلغاء الحضور</button>` : ''}
+          </div>
+
+          <div class="hero-grade-row">
+            <span style="font-size:13px; font-weight:700;">درجة الحصة (اختياري):</span>
+            <input type="text" id="heroGradeScore" inputmode="decimal" placeholder="الدرجة" value="${E.escHtml(rec ? (rec.gradeScore || '') : '')}" />
+            <span style="font-size:13px; opacity:0.8;">من</span>
+            <input type="text" id="heroGradeMax" inputmode="decimal" placeholder="20" value="${E.escHtml(rec ? (rec.gradeMax || '20') : '20')}" />
+          </div>
+        </div>
+
+        <div class="hero-actions-grid">
+          <button type="button" class="btn btn-gold" id="btnHeroAttend">${ICONS.check}<span>${rec ? 'تحديث الحضور' : (willBeMakeup ? 'تسجيل حضور تعويض' : 'تسجيل حضور')}</span></button>
+          ${isExtra && ui.extraSessionFee > 0 ? `
+            <button type="button" class="btn ${extraPaidToday ? 'btn-outline' : 'btn-white'}" id="btnHeroExtraPay" style="${extraPaidToday ? 'background:rgba(255,255,255,0.14); color:#FFFFFF; border-color:rgba(255,255,255,0.28);' : ''}">
+              ${ICONS.receipt}<span>${extraPaidToday ? 'تم تحصيل الحصة ✓' : `تحصيل إضافي (${ui.extraSessionFee} ج.م)`}</span>
+            </button>
+          ` : `
+            <button type="button" class="btn ${isPaidAll ? 'btn-outline' : 'btn-white'}" id="btnHeroPayOrRec" style="${isPaidAll ? 'background:rgba(255,255,255,0.14); color:#FFFFFF; border-color:rgba(255,255,255,0.28);' : ''}">
+              ${ICONS.receipt}<span>${isPaidAll ? 'إيصال الشهر' : (unpaidMonths.length > 1 ? `تحصيل شهر (${unpaidMonths.length} متأخر)` : `تحصيل ${unpaidMonths[0].label.split(' ')[0]} (${unpaidMonths[0].fee} ج.م)`)}</span>
+            </button>
+          `}
+          <button type="button" class="btn btn-whatsapp" id="btnHeroWa">${ICONS.whatsapp}<span>واتساب ولي الأمر</span></button>
+        </div>
+      `;
+    }
+
+    const latestExam = t.exams.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0] || null;
+    const latestStats = latestExam ? E.getExamStats(t, latestExam.id) : null;
+    const r = 38;
+    const circ = 2 * Math.PI * r;
+    const offset = circ * (1 - ms.rate / 100);
+
+    const grades = E.getGradesList(t);
+    const visibleGroups = ui.activeGradeFilter === 'all' ? t.groups : t.groups.filter(g => g.grade === ui.activeGradeFilter);
+    const activeBooklet = (ui.activeBookletId && t.booklets.find(b => b.id === ui.activeBookletId)) || t.booklets[0] || null;
+    if (activeBooklet) ui.activeBookletId = activeBooklet.id;
+    const latestExamForSheet = latestExam;
+    const rf = ui.rushFilter.trim().toLowerCase();
+    const sheetStudents = groupStudents.filter(s => !rf || s.name.toLowerCase().includes(rf) || s.code.toLowerCase().includes(rf) || (s.parentPhone || '').includes(rf));
+
+    const rushSheetHtml = `
+      <section class="rush-sheet-wrap" id="tourRushSheet">
+        <div class="rush-head">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <h2 class="section-title" style="margin:0;">${isExtra ? 'كشف الحصة الإضافية' : `كشف ساعة الذروة — ${E.escHtml(sessGroup ? sessGroup.name : '')}`} (${sheetStudents.length})</h2>
+            <input type="text" id="inRushFilter" class="rush-filter" value="${E.escHtml(ui.rushFilter)}" placeholder="بحث سريع بالاسم أو الكود داخل الكشف..." />
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <select id="selActiveBooklet" class="input" style="width:auto; min-height:38px; padding:4px 10px; font-size:13px;">
+              ${t.booklets.map(b => `<option value="${b.id}" ${activeBooklet && activeBooklet.id === b.id ? 'selected' : ''}>المذكرة: ${E.escHtml(b.title)} (${b.price} ج.م)</option>`).join('') || '<option value="">لا توجد مذكرات</option>'}
+            </select>
+            ${isOwner() ? `<button type="button" class="btn btn-outline btn-sm" id="btnAddBooklet">${ICONS.plus}<span>مذكرة</span></button>` : ''}
+            <button type="button" class="btn btn-primary btn-sm" id="btnRushAddStu">${ICONS.plus}<span>طالب جديد</span></button>
+          </div>
+        </div>
+
+        <div class="rush-table-scroll">
+          <table class="rush-table">
+            <thead>
+              <tr>
+                <th>الطالب والكود</th>
+                <th>هاتف ولي الأمر</th>
+                <th>الحضور اليوم</th>
+                <th>اشتراك ${E.formatMonthAr(month).split(' ')[0]}</th>
+                <th>المذكرة${activeBooklet ? ` (${activeBooklet.price} ج.م)` : ''}</th>
+                <th>آخر امتحان</th>
+                <th>واتساب</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sheetStudents.map(s => {
+                const rec = t.attendance.find(a => a.studentId === s.id && a.date === date && a.status === 'present');
+                const unpaid = E.getUnpaidMonthsForStudent(t, s, month);
+                const paidAll = unpaid.length === 0;
+                const bkPay = activeBooklet ? E.getStudentBookletPayment(t, s.id, activeBooklet.id) : null;
+                const exSc = latestExamForSheet && latestExamForSheet.scores && latestExamForSheet.scores[s.id] != null
+                  ? `${latestExamForSheet.scores[s.id]}/${latestExamForSheet.maxScore}` : '—';
+                return `
+                  <tr>
+                    <td>
+                      <button type="button" data-open-card="${s.id}" style="background:none; border:none; padding:0; text-align:right; cursor:pointer; color:var(--text);">
+                        <div style="font-weight:900; font-size:14px;"><span class="code-tag" style="margin-inline-end:6px;"><bdi>#${E.escHtml(s.code)}</bdi></span>${E.escHtml(s.name)}</div>
+                      </button>
+                    </td>
+                    <td style="font-size:13px; color:var(--text-muted); white-space:nowrap;">
+                      <bdi>${E.escHtml(s.parentPhone)}</bdi> ${s.parentVerified ? '<span style="color:var(--success); font-weight:900;">✓</span>' : '<span style="color:var(--warning); font-weight:900;">⚠</span>'}
+                    </td>
+                    <td>
+                      <button type="button" class="rush-pill-btn ${rec ? 'done' : ''}" data-rush-att="${s.id}">
+                        ${rec ? '✓ حاضر' : 'تسجيل حضور'}
+                      </button>
+                    </td>
+                    <td>
+                      <button type="button" class="rush-pill-btn ${paidAll ? 'done' : 'late'}" data-rush-pay="${s.id}">
+                        ${paidAll ? '✓ خالص' : (unpaid.length > 1 ? `متأخر (${unpaid.length})` : `دفع ${unpaid[0].fee}`)}
+                      </button>
+                    </td>
+                    <td>
+                      ${activeBooklet ? `
+                        <button type="button" class="rush-pill-btn ${bkPay ? 'booklet-done' : ''}" data-rush-bk="${s.id}">
+                          ${bkPay ? '✓ استلم' : `دفع ${activeBooklet.price}`}
+                        </button>
+                      ` : '<span style="font-size:12px; color:var(--text-muted);">—</span>'}
+                    </td>
+                    <td style="font-weight:800; font-size:13px; text-align:center;">${exSc}</td>
+                    <td>
+                      <button type="button" class="btn btn-whatsapp btn-sm" data-rush-wa="${s.id}" style="min-height:34px; padding:4px 10px;">${ICONS.whatsapp}</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('') || `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--text-muted);">لا يوجد طلاب مطابقون في هذه المجموعة.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+
+    return `
+      <div class="session-bar" id="tourSessionBar">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; width:100%; padding-bottom:8px; border-bottom:1px solid var(--border); margin-bottom:6px;">
+          <span class="session-bar-label">الصف:</span>
+          <button type="button" class="chip ${ui.activeGradeFilter === 'all' ? 'active' : ''}" data-gfilt="all">كل الصفوف</button>
+          ${grades.map(gr => `<button type="button" class="chip ${ui.activeGradeFilter === gr ? 'active' : ''}" data-gfilt="${E.escHtml(gr)}">${E.escHtml(gr)}</button>`).join('')}
+          <button type="button" class="btn btn-outline btn-sm" id="btnBarAddGroup" style="margin-inline-start:auto; min-height:34px;">${ICONS.plus}<span>مجموعة جديدة</span></button>
+        </div>
+
+        <span class="session-bar-label">الحصة المفتوحة الآن:</span>
+        ${visibleGroups.map(g => `
+          <button type="button" class="session-pill ${sessGid === g.id ? 'active' : ''}" data-sessgrp="${g.id}">
+            ${E.escHtml(g.name)}
+          </button>
+        `).join('')}
+        <button type="button" class="session-pill extra-pill ${isExtra ? 'active' : ''}" data-sessgrp="extra">
+          + حصة إضافية / مراجعة
+        </button>
+        ${isExtra ? `
+          <label class="extra-fee-box">
+            <span>رسوم الحصة (0 = مجانية):</span>
+            <input type="number" id="inExtraFee" value="${ui.extraSessionFee}" min="0" step="10" />
+            <span>ج.م</span>
+          </label>
+        ` : ''}
+      </div>
+
+      <div class="view-mode-bar">
+        <div class="mode-switch" id="tourModeSwitch">
+          <button type="button" class="mode-sw-btn ${ui.homeView === 'sheet' ? 'active' : ''}" data-hview="sheet">📋 كشف ساعة الذروة (كل المجموعة)</button>
+          <button type="button" class="mode-sw-btn ${ui.homeView === 'card' ? 'active' : ''}" data-hview="card">🪪 بطاقة الطالب (QR / قارئ)</button>
+        </div>
+        <span style="font-size:12px; font-weight:700; color:var(--text-muted);">القارئ الخارجي والـ QR يعملان في الوضعين تلقائياً</span>
+      </div>
+
+      ${ui.homeView === 'sheet' ? rushSheetHtml : ''}
+
+      <div class="bento-grid">
+        ${ui.homeView === 'card' ? `<section class="b-tile hero-tile b-hero">${heroHtml}</section>` : ''}
+
+        <section class="b-tile warm-tile b-ring" style="${ui.homeView === 'sheet' ? 'grid-column: span 6;' : ''}">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+            <div>
+              <div style="font-size:13px; font-weight:800; color:#B45309;">تحصيل ${E.formatMonthAr(month)}</div>
+              <div style="font-size:30px; font-weight:900; margin-top:4px; line-height:1.2;">${canSeeRev ? `${ms.totalCollected} ج.م` : `${ms.rate}%`}</div>
+              <div style="font-size:13px; color:var(--text-muted); margin-top:4px;">دفع ${ms.paidCount} من ${ms.totalStudents} • متبقي ${ms.unpaidCount}${ms.extraCollected > 0 && canSeeRev ? ` • إضافي ${ms.extraCollected} ج.م` : ''}</div>
+            </div>
+            <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
+              <span style="font-size:12px; font-weight:800; background:rgba(15,23,42,0.06); padding:4px 10px; border-radius:999px;">حضور الحصة: ${presentTodayCount}/${groupStudents.length}</span>
+              <svg width="86" height="86" viewBox="0 0 92 92" style="flex-shrink:0;">
+                <circle cx="46" cy="46" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="9"/>
+                <circle cx="46" cy="46" r="${r}" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" transform="rotate(-90 46 46)"/>
+                <text x="46" y="51" text-anchor="middle" font-size="16" font-weight="900" fill="var(--text)">${ms.rate}%</text>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <section class="b-tile b-quick" style="${ui.homeView === 'sheet' ? 'grid-column: span 6;' : ''}">
+          <div class="section-head">
+            <h2 class="section-title">أدوات القاعة السريعة</h2>
+            <span style="font-size:12px; font-weight:800; color:var(--success);">القارئ الخارجي جاهز •</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" id="btnBentoAddStu">${ICONS.plus}<span>طالب جديد</span></button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnBentoBatchA4">${ICONS.printer}<span>كارنيهات A4</span></button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnBentoNewExam">${ICONS.exam}<span>امتحان شامل</span></button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnBentoExcel">${ICONS.download}<span>كشف Excel</span></button>
+          </div>
+        </section>
+
+        <section class="b-tile b-queue">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">${isExtra ? 'حصة إضافية (الغياب اختياري)' : `طابور غياب المجموعة (${absents.length})`}</h2>
+              <div style="font-size:12px; color:var(--text-muted);">
+                ${isExtra ? 'الحصص الإضافية والمراجعات لا تُسجّل غياباً إجبارياً على الطلاب' : `متبقي ${unsentAbsents.length} لم يُبلّغ ولي أمره بعد (محفوظ ومتزامن)`}
+              </div>
+            </div>
+            ${!isExtra && unsentAbsents.length ? `<button type="button" class="btn btn-whatsapp btn-sm" id="btnQueueNext">${ICONS.whatsapp}<span>إرسال للغائب التالي</span></button>` : ''}
+          </div>
+          ${!isExtra && absents.length ? `
+            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:8px;">
+              ${absents.slice(0, 6).map(s => {
+                const sent = !!(t.absentNotified && t.absentNotified[`${date}_${s.id}`]);
+                return `
+                  <div class="item-row" style="padding:10px 12px;">
+                    <div class="item-info">
+                      <div class="item-name" style="font-size:14px;">${E.escHtml(s.name)}</div>
+                      <div class="item-meta"><span><bdi>#${E.escHtml(s.code)}</bdi></span>${!s.parentVerified ? '<span style="color:var(--warning);">غير موثّق</span>' : ''}</div>
+                    </div>
+                    <button type="button" class="btn ${sent ? 'btn-outline' : 'btn-whatsapp'} btn-sm" data-abs-wa="${s.id}">${sent ? 'تم ✓' : 'واتساب'}</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `<div class="empty-state" style="padding:18px;">${isExtra ? 'امسح كود أي طالب لتسجيل حضوره في الحصة الإضافية ✓' : 'ممتاز! جميع طلاب هذه المجموعة حاضرون أو عوّضوا حصتهم ✓'}</div>`}
+        </section>
+
+        <section class="b-tile b-priv" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+          <div>
+            <div style="font-size:13px; font-weight:800; color:var(--hero-bg);">الامتحانات الشاملة والدورية</div>
+            ${latestExam ? `
+              <div style="font-size:17px; font-weight:900; margin-top:4px; line-height:1.35;">${E.escHtml(latestExam.title)}</div>
+              <div style="font-size:13px; color:var(--text-muted); margin-top:4px;">رُصدت درجات ${latestStats.gradedCount} طالب • المتوسط ${latestStats.avg}/${latestExam.maxScore}</div>
+              ${latestStats.topStudents[0] ? `<div style="font-size:12px; font-weight:800; color:var(--success); margin-top:6px;">🥇 الأول: ${E.escHtml(latestStats.topStudents[0].name)} (${latestStats.topStudents[0].score}/${latestExam.maxScore})</div>` : ''}
+            ` : `<div style="font-size:13px; color:var(--text-muted); margin-top:6px;">لا توجد امتحانات مسجلة بعد.</div>`}
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnBentoExamsGo" style="width:100%;">فتح سجل الامتحانات ورصد الدرجات</button>
+        </section>
+      </div>
+    `;
+  }
+
+  function bindHomeEvents() {
+    const t = getTeacher();
+    const date = ui.activeDate;
+    const month = date.slice(0, 7);
+    const sessGid = ensureActiveSessionGroup(t);
+    const isExtra = sessGid === 'extra';
+    const groupStudents = isExtra ? t.students : t.students.filter(s => s.groupId === sessGid);
+    const active = (ui.activeStudentId && t.students.find(s => s.id === ui.activeStudentId)) || groupStudents[0] || t.students[0] || null;
+
+    document.querySelectorAll('[data-gfilt]').forEach(b => b.addEventListener('click', () => {
+      ui.activeGradeFilter = b.getAttribute('data-gfilt');
+      const filtered = ui.activeGradeFilter === 'all' ? t.groups : t.groups.filter(g => g.grade === ui.activeGradeFilter);
+      if (filtered.length && !filtered.some(g => g.id === ui.activeSessionGroupId)) ui.activeSessionGroupId = filtered[0].id;
+      renderApp();
+    }));
+    document.getElementById('btnBarAddGroup')?.addEventListener('click', () => openGroupFormModal(null));
+    document.querySelectorAll('[data-hview]').forEach(b => b.addEventListener('click', () => {
+      ui.homeView = b.getAttribute('data-hview'); renderApp();
+    }));
+    document.getElementById('btnRushAddStu')?.addEventListener('click', () => openStudentFormModal(null));
+    document.getElementById('btnAddBooklet')?.addEventListener('click', openBookletFormModal);
+    document.getElementById('selActiveBooklet')?.addEventListener('change', (e) => { ui.activeBookletId = e.target.value; renderApp(); });
+    const rfInp = document.getElementById('inRushFilter');
+    if (rfInp) {
+      rfInp.addEventListener('input', (e) => {
+        ui.rushFilter = e.target.value;
+        const pos = rfInp.selectionStart;
+        renderMainShell();
+        const ref = document.getElementById('inRushFilter');
+        if (ref) { ref.focus(); ref.setSelectionRange(pos, pos); }
+      });
+    }
+    document.querySelectorAll('[data-open-card]').forEach(b => b.addEventListener('click', () => {
+      ui.activeStudentId = b.getAttribute('data-open-card'); ui.homeView = 'card'; renderApp();
+    }));
+    document.querySelectorAll('[data-rush-att]').forEach(b => b.addEventListener('click', () => {
+      const sid = b.getAttribute('data-rush-att');
+      const ex = t.attendance.find(a => a.studentId === sid && a.date === date && a.status === 'present');
+      if (ex) {
+        t.attendance = t.attendance.filter(a => !(a.studentId === sid && a.date === date));
+        saveState(); showToast('تم إلغاء التحضير'); renderApp();
+      } else {
+        recordAttendance(sid, date, sessGid, null, null);
+        E.playChime('success', state.muted); showToast('تم تسجيل الحضور ✓'); renderApp();
+      }
+    }));
+    document.querySelectorAll('[data-rush-pay]').forEach(b => b.addEventListener('click', () => {
+      const s = t.students.find(x => x.id === b.getAttribute('data-rush-pay'));
+      if (!s) return;
+      const unpaid = E.getUnpaidMonthsForStudent(t, s, month);
+      if (!unpaid.length) {
+        const pay = E.getStudentPaymentForMonth(t, s.id, month);
+        if (pay) openReceiptModal(pay, s, `اشتراك شهر ${E.formatMonthAr(month)}`);
+      } else if (unpaid.length === 1) {
+        const p = recordMonthlyPayment(s.id, unpaid[0].month, unpaid[0].fee);
+        E.playChime('success', state.muted); renderApp();
+        openReceiptModal(p, s, `اشتراك شهر ${unpaid[0].label}`);
+      } else {
+        openChooseMonthPayModal(s, unpaid);
+      }
+    }));
+    document.querySelectorAll('[data-rush-bk]').forEach(b => b.addEventListener('click', () => {
+      const s = t.students.find(x => x.id === b.getAttribute('data-rush-bk'));
+      const bk = t.booklets.find(x => x.id === ui.activeBookletId);
+      if (!s || !bk) return;
+      const ex = E.getStudentBookletPayment(t, s.id, bk.id);
+      if (ex) {
+        openReceiptModal(ex, s, `مذكرة: ${bk.title}`);
+        return;
+      }
+      const bp = { id: 'bp_' + Date.now(), serial: E.generateReceiptSerial(t, TODAY), studentId: s.id, bookletId: bk.id, amount: bk.price, paidAt: TODAY, recordedBy: currentActorName() };
+      t.bookletPayments.push(bp);
+      saveState(); E.playChime('success', state.muted); showToast(`تم تسجيل استلام ${bk.title} لـ ${s.name} ✓`); renderApp();
+    }));
+    document.querySelectorAll('[data-rush-wa]').forEach(b => b.addEventListener('click', () => sendPresentWA(b.getAttribute('data-rush-wa'))));
+
+    document.querySelectorAll('[data-sessgrp]').forEach(b => b.addEventListener('click', () => {
+      ui.activeSessionGroupId = b.getAttribute('data-sessgrp');
+      ui.activeStudentId = null;
+      renderApp();
+    }));
+    document.getElementById('inExtraFee')?.addEventListener('change', (e) => {
+      ui.extraSessionFee = Math.max(0, Number(e.target.value) || 0);
+      renderApp();
+    });
+    document.getElementById('bentoDatePick')?.addEventListener('change', (e) => { ui.activeDate = e.target.value || TODAY; renderApp(); });
+    document.querySelectorAll('[data-bpick]').forEach(b => b.addEventListener('click', () => { ui.activeStudentId = b.getAttribute('data-bpick'); renderApp(); }));
+
+    document.getElementById('btnToggleVerifyPhone')?.addEventListener('click', () => {
+      if (!active) return;
+      active.parentVerified = !active.parentVerified;
+      saveState();
+      showToast(active.parentVerified ? `تم توثيق رقم ولي أمر ${active.name} ✓` : 'تم إلغاء علامة التوثيق');
+      renderApp();
+    });
+
+    document.getElementById('btnHeroAttend')?.addEventListener('click', () => {
+      if (!active) return;
+      const sc = (document.getElementById('heroGradeScore')?.value || '').trim();
+      const mx = (document.getElementById('heroGradeMax')?.value || '').trim();
+      const makeup = E.isMakeupAttendance(active, sessGid);
+      recordAttendance(active.id, date, sessGid, sc, mx);
+      E.playChime('success', state.muted);
+      showToast(makeup ? `تم تسجيل حضور تعويض لـ ${active.name} ✓` : `تم تسجيل حضور ${active.name} ✓`);
+      renderApp();
+    });
+
+    document.getElementById('btnUndoAttend')?.addEventListener('click', () => {
+      if (!active) return;
+      t.attendance = t.attendance.filter(a => !(a.studentId === active.id && a.date === date));
+      saveState();
+      showToast(`تم إلغاء تحضير ${active.name}`);
+      renderApp();
+    });
+
+    document.getElementById('btnHeroPayOrRec')?.addEventListener('click', () => {
+      if (!active) return;
+      const unpaid = E.getUnpaidMonthsForStudent(t, active, month);
+      if (!unpaid.length) {
+        const pay = E.getStudentPaymentForMonth(t, active.id, month);
+        if (pay) openReceiptModal(pay, active, `اشتراك شهر ${E.formatMonthAr(month)}`);
+      } else if (unpaid.length === 1) {
+        const p = recordMonthlyPayment(active.id, unpaid[0].month, unpaid[0].fee);
+        E.playChime('success', state.muted); renderApp();
+        openReceiptModal(p, active, `اشتراك شهر ${unpaid[0].label}`);
+      } else {
+        openChooseMonthPayModal(active, unpaid);
+      }
+    });
+
+    document.getElementById('btnHeroExtraPay')?.addEventListener('click', () => {
+      if (!active || ui.extraSessionFee <= 0) return;
+      const existing = t.extraPayments.find(ep => ep.studentId === active.id && ep.date === date);
+      if (existing) {
+        openReceiptModal(existing, active, existing.title || ui.extraSessionTitle);
+        return;
+      }
+      const ep = {
+        id: 'ep_' + Date.now(), serial: E.generateReceiptSerial(t, TODAY),
+        studentId: active.id, date, amount: ui.extraSessionFee,
+        title: ui.extraSessionTitle, paidAt: TODAY, recordedBy: currentActorName()
+      };
+      t.extraPayments.push(ep);
+      saveState(); E.playChime('success', state.muted); renderApp();
+      openReceiptModal(ep, active, ep.title);
+    });
+
+    document.getElementById('btnHeroWa')?.addEventListener('click', () => { if (active) sendPresentWA(active.id); });
+    document.getElementById('btnBentoAddStu')?.addEventListener('click', () => openStudentFormModal(null));
+    document.getElementById('btnBentoBatchA4')?.addEventListener('click', openBatchPrintModal);
+    document.getElementById('btnBentoNewExam')?.addEventListener('click', () => openExamFormModal());
+    document.getElementById('btnBentoExcel')?.addEventListener('click', exportCsvReport);
+    document.getElementById('btnBentoExamsGo')?.addEventListener('click', () => { ui.tab = 'exams'; renderApp(); });
+
+    document.getElementById('btnQueueNext')?.addEventListener('click', () => {
+      const next = E.getSessionAbsents(t, date, sessGid).find(s => !(t.absentNotified && t.absentNotified[`${date}_${s.id}`]));
+      if (next) sendAbsentWA(next.id);
+    });
+    document.querySelectorAll('[data-abs-wa]').forEach(b => b.addEventListener('click', () => sendAbsentWA(b.getAttribute('data-abs-wa'))));
+  }
+
+  /* ==========================================================================
+     TAB 2: COMPREHENSIVE & BI-WEEKLY EXAMS (الامتحانات الشاملة)
+     ========================================================================== */
+  function renderExamsView() {
+    const t = getTeacher();
+    const exams = t.exams.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const activeExam = (ui.selectedExamId && t.exams.find(e => e.id === ui.selectedExamId)) || exams[0] || null;
+    if (activeExam) ui.selectedExamId = activeExam.id;
+    const stats = activeExam ? E.getExamStats(t, activeExam.id) : null;
+    const targetStudents = activeExam
+      ? t.students.filter(s => !activeExam.groupId || activeExam.groupId === 'all' || s.groupId === activeExam.groupId)
+      : [];
+
+    return `
+      <div class="two-pane">
+        <section class="b-tile">
+          <div class="section-head">
+            <h2 class="section-title">الامتحانات الشاملة (${exams.length})</h2>
+            <button type="button" class="btn btn-primary btn-sm" id="btnCreateExam">${ICONS.plus}<span>امتحان جديد</span></button>
+          </div>
+          <div class="list-stack">
+            ${exams.map(ex => {
+              const st = E.getExamStats(t, ex.id);
+              const g = ex.groupId && ex.groupId !== 'all' ? E.getGroupById(t, ex.groupId) : null;
+              return `
+                <div class="item-row ${activeExam && activeExam.id === ex.id ? 'selected' : ''}" data-sel-exam="${ex.id}" style="cursor:pointer;">
+                  <div class="item-info">
+                    <div class="item-name">${E.escHtml(ex.title)}</div>
+                    <div class="item-meta">
+                      <span>${E.formatDateAr(ex.date)}</span>
+                      <span>من ${ex.maxScore}</span>
+                      <span>${g ? E.escHtml(g.name) : 'كل المجموعات'}</span>
+                      <span>رُصد ${st.gradedCount}</span>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('') || `<div class="empty-state">اضغط «امتحان جديد» لإنشاء أول امتحان شامل أو نصف شهري.</div>`}
+          </div>
+        </section>
+
+        <section class="b-tile">
+          ${activeExam ? `
+            <div class="section-head">
+              <div>
+                <h2 class="section-title">${E.escHtml(activeExam.title)}</h2>
+                <div style="font-size:12px; color:var(--text-muted);">التاريخ: ${E.formatDateAr(activeExam.date)} • الدرجة العظمى: ${activeExam.maxScore} • المتوسط: ${stats.avg}</div>
+              </div>
+              ${isOwner() ? `<button type="button" class="btn btn-danger-outline btn-sm" id="btnDelExam">حذف</button>` : ''}
+            </div>
+
+            ${stats.topStudents.length ? `
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; padding:10px 12px; border-radius:14px; background:var(--bg);">
+                <span style="font-size:12px; font-weight:900; color:var(--text-muted); align-self:center;">أوائل الامتحان:</span>
+                ${stats.topStudents.map((ts, i) => `
+                  <span style="display:inline-flex; align-items:center; gap:6px; background:var(--surface); border:1px solid var(--border); padding:4px 10px; border-radius:999px; font-size:12px; font-weight:800;">
+                    <span class="rank-badge">${i + 1}</span>
+                    <span>${E.escHtml(ts.name.split(' ')[0])} (${ts.score}/${activeExam.maxScore})</span>
+                  </span>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            <div class="list-stack">
+              ${targetStudents.map(s => {
+                const sc = activeExam.scores && activeExam.scores[s.id] != null ? activeExam.scores[s.id] : '';
+                const hasScore = sc !== '' && !isNaN(Number(sc));
+                const pct = hasScore && activeExam.maxScore > 0 ? Math.round((Number(sc) / activeExam.maxScore) * 100) : null;
+                return `
+                  <div class="item-row ${ui.activeStudentId === s.id ? 'selected' : ''}">
+                    <div class="item-info">
+                      <div class="item-name"><span class="code-tag" style="margin-inline-end:6px;"><bdi>#${E.escHtml(s.code)}</bdi></span>${E.escHtml(s.name)}</div>
+                      <div class="item-meta">
+                        <span>${hasScore ? `النسبة: ${pct}%` : 'لم تُرصد بعد'}</span>
+                      </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                      <input type="number" class="exam-score-input" data-ex-score="${s.id}" value="${E.escHtml(sc)}" min="0" max="${activeExam.maxScore}" step="0.5" placeholder="الدرجة" />
+                      <button type="button" class="btn btn-whatsapp btn-sm" data-ex-wa="${s.id}" ${hasScore ? '' : 'disabled style="opacity:0.45;"'}>${ICONS.whatsapp}</button>
+                    </div>
+                  </div>
+                `;
+              }).join('') || `<div class="empty-state">لا يوجد طلاب في نطاق هذا الامتحان.</div>`}
+            </div>
+          ` : `<div class="empty-state">اختر امتحاناً من القائمة أو أنشئ امتحاناً جديداً.</div>`}
+        </section>
+      </div>
+    `;
+  }
+
+  function bindExamsEvents() {
+    const t = getTeacher();
+    const activeExam = t.exams.find(e => e.id === ui.selectedExamId);
+    document.getElementById('btnCreateExam')?.addEventListener('click', openExamFormModal);
+    document.querySelectorAll('[data-sel-exam]').forEach(r => r.addEventListener('click', () => {
+      ui.selectedExamId = r.getAttribute('data-sel-exam'); renderApp();
+    }));
+    document.querySelectorAll('[data-ex-score]').forEach(inp => inp.addEventListener('change', (e) => {
+      if (!activeExam) return;
+      const sid = inp.getAttribute('data-ex-score');
+      const v = e.target.value.trim();
+      activeExam.scores = activeExam.scores || {};
+      if (v === '') delete activeExam.scores[sid];
+      else activeExam.scores[sid] = Number(v);
+      saveState(); showToast('تم حفظ الدرجة ✓'); renderApp();
+    }));
+    document.querySelectorAll('[data-ex-wa]').forEach(b => b.addEventListener('click', () => {
+      if (!activeExam) return;
+      const sid = b.getAttribute('data-ex-wa');
+      const s = t.students.find(x => x.id === sid);
+      if (!s || activeExam.scores[sid] == null) return;
+      const score = Number(activeExam.scores[sid]);
+      const pct = activeExam.maxScore > 0 ? Math.round((score / activeExam.maxScore) * 100) : 0;
+      const prev = E.getPreviousExamScore(t, sid, activeExam.id);
+      const prevLine = prev ? `\n(الامتحان السابق «${prev.title}»: ${prev.score} من ${prev.maxScore})` : '';
+      const msg = E.renderTemplate(t.templates.exam, {
+        student: s.name, subject: t.subject, teacher: t.name,
+        exam: activeExam.title, score, max: activeExam.maxScore, pct, prev: prevLine
+      });
+      openWA(s.parentPhone, msg);
+    }));
+    document.getElementById('btnDelExam')?.addEventListener('click', () => {
+      if (!isOwner() || !activeExam) return;
+      openConfirmModal(`حذف ${activeExam.title}؟`, 'سيتم حذف درجات هذا الامتحان نهائياً.', () => {
+        t.exams = t.exams.filter(e => e.id !== activeExam.id);
+        ui.selectedExamId = null;
+        saveState(); showToast('تم حذف الامتحان'); renderApp();
+      });
+    });
+  }
+
+  /* ==========================================================================
+     TAB 3: STUDENTS & GROUPS (Clean Monthly Groups Only + Transfer + Verified Phone)
+     ========================================================================== */
+  function renderStudentsView() {
+    const t = getTeacher();
+    if (ui.studentsSubTab === 'groups') {
+      return `
+        <div class="seg-tabs">
+          <button type="button" class="seg-btn" data-ssub="students">قائمة الطلاب (${t.students.length})</button>
+          <button type="button" class="seg-btn active" data-ssub="groups">إدارة المجموعات (${t.groups.length})</button>
+        </div>
+        <section class="b-tile">
+          <div class="section-head">
+            <h2 class="section-title">المجموعات والأسعار الشهرية</h2>
+            <button type="button" class="btn btn-primary btn-sm" id="btnAddGroup">${ICONS.plus}<span>مجموعة جديدة</span></button>
+          </div>
+          <div class="list-stack">
+            ${t.groups.map(g => {
+              const cnt = t.students.filter(s => s.groupId === g.id).length;
+              return `
+                <div class="item-row">
+                  <div class="item-info">
+                    <div class="item-name">${E.escHtml(g.name)}</div>
+                    <div class="item-meta"><span>${E.escHtml(g.grade || '')}</span><span>${cnt} طالب</span><span>${g.monthlyFee} ج.م/شهر</span></div>
+                  </div>
+                  <div style="display:flex; gap:6px;">
+                    <button type="button" class="btn btn-outline btn-sm" data-edit-group="${g.id}">تعديل</button>
+                    ${isOwner() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-del-group="${g.id}">حذف</button>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('') || `<div class="empty-state">لا توجد مجموعات بعد.</div>`}
+          </div>
+        </section>
+      `;
+    }
+
+    const list = t.students.filter(s => ui.studentsGroupFilter === 'all' || s.groupId === ui.studentsGroupFilter);
+    const sel = list.find(s => s.id === ui.selectedStudentId) || list[0] || null;
+    if (sel) ui.selectedStudentId = sel.id;
+
+    return `
+      <div class="seg-tabs">
+        <button type="button" class="seg-btn active" data-ssub="students">قائمة الطلاب (${t.students.length})</button>
+        <button type="button" class="seg-btn" data-ssub="groups">إدارة المجموعات (${t.groups.length})</button>
+      </div>
+
+      <div class="two-pane">
+        <section class="b-tile">
+          <div class="section-head">
+            <h2 class="section-title">الطلاب</h2>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" id="btnStuBatchA4">${ICONS.printer}<span>A4</span></button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnAddStudent">${ICONS.plus}<span>طالب</span></button>
+            </div>
+          </div>
+          <div class="chips-row" style="margin-bottom:10px;">
+            <button type="button" class="chip ${ui.studentsGroupFilter === 'all' ? 'active' : ''}" data-sgroup="all">الكل</button>
+            ${t.groups.map(g => `<button type="button" class="chip ${ui.studentsGroupFilter === g.id ? 'active' : ''}" data-sgroup="${g.id}">${E.escHtml(g.name)}</button>`).join('')}
+          </div>
+          <div class="list-stack">
+            ${list.map(s => {
+              const grp = E.getGroupById(t, s.groupId);
+              return `
+                <div class="item-row ${sel && sel.id === s.id ? 'selected' : ''}" data-sel-stu="${s.id}" style="cursor:pointer;">
+                  <div class="item-info">
+                    <div class="item-name"><span class="code-tag" style="margin-inline-end:6px;"><bdi>#${E.escHtml(s.code)}</bdi></span>${E.escHtml(s.name)}</div>
+                    <div class="item-meta">
+                      <span>${E.escHtml(grp ? grp.name : '')}</span>
+                      <span><bdi>${E.escHtml(s.parentPhone)}</bdi> ${s.parentVerified ? '✓' : '⚠'}</span>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('') || `<div class="empty-state">لا يوجد طلاب في هذه المجموعة.</div>`}
+          </div>
+        </section>
+
+        <section class="b-tile">
+          ${sel ? `
+            <div class="section-head">
+              <h2 class="section-title">الكارنيه المزدوج (QR + باركود)</h2>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" data-transfer-stu="${sel.id}">نقل مجموعة</button>
+                <button type="button" class="btn btn-outline btn-sm" data-edit-stu="${sel.id}">تعديل</button>
+                ${isOwner() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-del-stu="${sel.id}">حذف</button>` : ''}
+              </div>
+            </div>
+            ${buildDualIdCardHtml(t, sel)}
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:10px; padding:8px 12px; border-radius:12px; background:var(--bg);">
+              <span style="font-size:13px; font-weight:700;">ولي الأمر: <bdi>${E.escHtml(sel.parentPhone)}</bdi></span>
+              <button type="button" class="badge-verified badge-verified-light ${sel.parentVerified ? 'yes' : 'no'}" data-verify-stu="${sel.id}">
+                ${sel.parentVerified ? '✓ رقم موثّق' : 'اضغط لتوثيق الرقم'}
+              </button>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+              <button type="button" class="btn btn-primary btn-sm" id="btnPrintA4Profile">${ICONS.printer}<span>طباعة 8 على A4</span></button>
+              <button type="button" class="btn btn-whatsapp btn-sm" data-send-code="${sel.id}">${ICONS.whatsapp}<span>إرسال الكود</span></button>
+            </div>
+            ${sel.note ? `<div style="margin-top:10px; padding:10px 12px; background:var(--warning-bg); color:var(--warning); border-radius:12px; font-size:13px; font-weight:700;">ملاحظة: ${E.escHtml(sel.note)}</div>` : ''}
+          ` : `<div class="empty-state">اختر طالباً لعرض الكارنيه.</div>`}
+        </section>
+      </div>
+    `;
+  }
+
+  function bindStudentsEvents() {
+    const t = getTeacher();
+    document.querySelectorAll('[data-ssub]').forEach(b => b.addEventListener('click', () => { ui.studentsSubTab = b.getAttribute('data-ssub'); renderApp(); }));
+    document.querySelectorAll('[data-sgroup]').forEach(b => b.addEventListener('click', () => { ui.studentsGroupFilter = b.getAttribute('data-sgroup'); renderApp(); }));
+    document.querySelectorAll('[data-sel-stu]').forEach(r => r.addEventListener('click', () => { ui.selectedStudentId = r.getAttribute('data-sel-stu'); renderApp(); }));
+    document.getElementById('btnAddStudent')?.addEventListener('click', () => openStudentFormModal(null));
+    document.getElementById('btnStuBatchA4')?.addEventListener('click', openBatchPrintModal);
+    document.getElementById('btnPrintA4Profile')?.addEventListener('click', openBatchPrintModal);
+    document.querySelectorAll('[data-transfer-stu]').forEach(b => b.addEventListener('click', () => openTransferStudentModal(b.getAttribute('data-transfer-stu'))));
+    document.querySelectorAll('[data-edit-stu]').forEach(b => b.addEventListener('click', () => openStudentFormModal(b.getAttribute('data-edit-stu'))));
+    document.querySelectorAll('[data-verify-stu]').forEach(b => b.addEventListener('click', () => {
+      const s = t.students.find(x => x.id === b.getAttribute('data-verify-stu'));
+      if (!s) return;
+      s.parentVerified = !s.parentVerified;
+      saveState(); showToast(s.parentVerified ? 'تم توثيق الرقم ✓' : 'تم إلغاء التوثيق'); renderApp();
+    }));
+    document.querySelectorAll('[data-send-code]').forEach(b => b.addEventListener('click', () => {
+      const s = t.students.find(x => x.id === b.getAttribute('data-send-code'));
+      if (s) openWA(s.phone || s.parentPhone, `أهلاً يا ${s.name}، كود الحضور الخاص بك مع ${t.name} هو: #${s.code}`);
+    }));
+    document.querySelectorAll('[data-del-stu]').forEach(b => b.addEventListener('click', () => {
+      if (!isOwner()) return;
+      const sid = b.getAttribute('data-del-stu');
+      const s = t.students.find(x => x.id === sid);
+      if (!s) return;
+      openConfirmModal(`حذف الطالب ${s.name}؟`, 'سيتم حذف الطالب وسجلاته نهائياً.', () => {
+        t.students = t.students.filter(x => x.id !== sid);
+        t.attendance = t.attendance.filter(a => a.studentId !== sid);
+        t.payments = t.payments.filter(p => p.studentId !== sid);
+        ui.selectedStudentId = null;
+        saveState(); showToast('تم الحذف'); renderApp();
+      });
+    }));
+    document.getElementById('btnAddGroup')?.addEventListener('click', () => openGroupFormModal(null));
+    document.querySelectorAll('[data-edit-group]').forEach(b => b.addEventListener('click', () => openGroupFormModal(b.getAttribute('data-edit-group'))));
+    document.querySelectorAll('[data-del-group]').forEach(b => b.addEventListener('click', () => {
+      if (!isOwner()) return;
+      const gid = b.getAttribute('data-del-group');
+      t.groups = t.groups.filter(g => g.id !== gid);
+      saveState(); showToast('تم حذف المجموعة'); renderApp();
+    }));
+  }
+
+  /* ==========================================================================
+     TAB 4: PAYMENTS & RECEIPTS (Clean Monthly + Cumulative Arrears + Extra)
+     ========================================================================== */
+  function renderPaymentsView() {
+    const t = getTeacher();
+    const canSeeRev = isOwner() || t.assistantCanSeeRevenue;
+    const m = ui.paymentsMonth;
+    const ms = E.computeMonthlySummary(t, m, 'all');
+    const list = t.students.filter(s => {
+      const paid = !!E.getStudentPaymentForMonth(t, s.id, m);
+      if (ui.paymentsFilter === 'paid') return paid;
+      if (ui.paymentsFilter === 'unpaid') return !paid;
+      return true;
+    });
+
+    return `
+      <section class="b-tile" style="margin-bottom:14px;">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">اشتراكات شهر ${E.formatMonthAr(m)}</h2>
+            <div style="font-size:13px; color:var(--text-muted);">
+              ${canSeeRev ? `اشتراكات: ${ms.collected} ج.م${ms.extraCollected ? ` + حصص إضافية: ${ms.extraCollected} ج.م` : ''} • الإجمالي: ${ms.totalCollected} ج.م` : `دفع ${ms.paidCount} من ${ms.totalStudents} (${ms.rate}%)`}
+            </div>
+          </div>
+          <input type="month" id="inputPayMonth" class="input" value="${E.escHtml(m)}" style="width:auto; min-height:42px; padding:6px 12px;" />
+        </div>
+        <div class="chips-row" style="margin-bottom:12px;">
+          <button type="button" class="chip ${ui.paymentsFilter === 'all' ? 'active' : ''}" data-pfilt="all">الكل (${ms.totalStudents})</button>
+          <button type="button" class="chip ${ui.paymentsFilter === 'paid' ? 'active' : ''}" data-pfilt="paid">دفع (${ms.paidCount})</button>
+          <button type="button" class="chip ${ui.paymentsFilter === 'unpaid' ? 'active' : ''}" data-pfilt="unpaid">متأخر (${ms.unpaidCount})</button>
+        </div>
+        <div class="list-stack">
+          ${list.map(s => {
+            const grp = E.getGroupById(t, s.groupId);
+            const pay = E.getStudentPaymentForMonth(t, s.id, m);
+            const fee = grp ? grp.monthlyFee : 0;
+            const unpaidAll = E.getUnpaidMonthsForStudent(t, s, THIS_MONTH);
+            return `
+              <div class="item-row">
+                <div class="item-info">
+                  <div class="item-name"><span class="code-tag" style="margin-inline-end:6px;"><bdi>#${E.escHtml(s.code)}</bdi></span>${E.escHtml(s.name)}</div>
+                  <div class="item-meta">
+                    <span>${E.escHtml(grp ? grp.name : '')}</span>
+                    <span>${pay ? `مدفوع ${pay.amount} ج.م (${E.formatDateAr(pay.paidAt)})` : `متأخر ${fee} ج.م`}</span>
+                    ${unpaidAll.length > 1 ? `<span style="color:var(--danger); font-weight:800;">إجمالي المتأخر: ${unpaidAll.length} شهور</span>` : ''}
+                  </div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  ${pay ? `
+                    <button type="button" class="btn btn-outline btn-sm" data-open-rec="${s.id}">${ICONS.receipt}<span>إيصال</span></button>
+                  ` : `
+                    <button type="button" class="btn btn-primary btn-sm" data-pay-mon="${s.id}">تحصيل ${fee}</button>
+                    <button type="button" class="btn btn-whatsapp btn-sm" data-rem-wa="${s.id}">${ICONS.whatsapp}</button>
+                  `}
+                </div>
+              </div>
+            `;
+          }).join('') || `<div class="empty-state">لا توجد نتائج مطابقة.</div>`}
+        </div>
+      </section>
+    `;
+  }
+
+  function bindPaymentsEvents() {
+    const t = getTeacher();
+    const m = ui.paymentsMonth;
+    document.getElementById('inputPayMonth')?.addEventListener('change', (e) => { ui.paymentsMonth = e.target.value || THIS_MONTH; renderApp(); });
+    document.querySelectorAll('[data-pfilt]').forEach(b => b.addEventListener('click', () => { ui.paymentsFilter = b.getAttribute('data-pfilt'); renderApp(); }));
+    document.querySelectorAll('[data-pay-mon]').forEach(b => b.addEventListener('click', () => {
+      const s = t.students.find(x => x.id === b.getAttribute('data-pay-mon'));
+      if (!s) return;
+      const g = E.getGroupById(t, s.groupId);
+      const p = recordMonthlyPayment(s.id, m, g ? g.monthlyFee : 0);
+      E.playChime('success', state.muted); renderApp();
+      openReceiptModal(p, s, `اشتراك شهر ${E.formatMonthAr(m)}`);
+    }));
+    document.querySelectorAll('[data-open-rec]').forEach(b => b.addEventListener('click', () => {
+      const s = t.students.find(x => x.id === b.getAttribute('data-open-rec'));
+      const p = s && E.getStudentPaymentForMonth(t, s.id, m);
+      if (p) openReceiptModal(p, s, `اشتراك شهر ${E.formatMonthAr(m)}`);
+    }));
+    document.querySelectorAll('[data-rem-wa]').forEach(b => b.addEventListener('click', () => {
+      const s = t.students.find(x => x.id === b.getAttribute('data-rem-wa'));
+      if (!s) return;
+      const g = E.getGroupById(t, s.groupId);
+      openWA(s.parentPhone, `ولي أمر الطالب/ ${s.name} المحترم، تذكير ودي بسداد اشتراك شهر ${E.formatMonthAr(m)} (${g ? g.monthlyFee : 0} ج.م) في مادة ${t.subject} مع ${t.name}.`);
+    }));
+  }
+
+  /* ==========================================================================
+     TAB 5: SETTINGS (Brand + Assistants + Shared workspaceId Firebase Sync)
+     ========================================================================== */
+  function renderSettingsView() {
+    const t = getTeacher();
+    return `
+      <div class="two-pane">
+        <section class="b-tile">
+          <h2 class="section-title" style="margin-bottom:12px;">هوية المدرس ورمز الدخول</h2>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="field"><label>اسم المدرس / السنتر (يظهر داخل التطبيق والإيصالات)</label><input id="inTName" class="input" value="${E.escHtml(t.name)}" /></div>
+            <div class="field"><label>المادة الدراسية</label><input id="inTSub" class="input" value="${E.escHtml(t.subject)}" /></div>
+            <div class="field"><label>رمز PIN للدخول (4 أرقام)</label><input id="inTPin" class="input" maxlength="4" inputmode="numeric" value="${E.escHtml(t.ownerPin)}" /></div>
+            <div class="field">
+              <label>لون الهوية</label>
+              <div class="chips-row">
+                ${[{ id: 'navy', l: 'كحلي وذهبي' }, { id: 'emerald', l: 'زمردي' }, { id: 'plum', l: 'أرجواني' }, { id: 'slate', l: 'رمادي' }].map(th => `
+                  <button type="button" class="chip ${t.theme === th.id ? 'active' : ''}" data-set-theme="${th.id}">${th.l}</button>
+                `).join('')}
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btnSaveBrand" style="align-self:flex-start;">حفظ التغييرات</button>
+          </div>
+        </section>
+
+        <section class="b-tile">
+          <h2 class="section-title" style="margin-bottom:12px;">الفريق والنسخ الاحتياطي</h2>
+          <div class="settings-group">
+            <div class="settings-row" id="rowManageAssistants">
+              <div><div style="font-weight:800;">السكرتارية والمساعدون (${(t.assistants || []).length})</div><div style="font-size:12px; color:var(--text-muted);">إضافة سكرتير برمز PIN مخصص وصلاحيات محدودة</div></div>
+              <span>←</span>
+            </div>
+            <label class="settings-row">
+              <div><div style="font-weight:800;">إظهار إجمالي الإيرادات للسكرتير</div><div style="font-size:12px; color:var(--text-muted);">مغلق افتراضياً للحفاظ على الخصوصية</div></div>
+              <input type="checkbox" id="chkAsstRev" ${t.assistantCanSeeRevenue ? 'checked' : ''} style="width:20px; height:20px;" />
+            </label>
+            <div class="settings-row" id="rowExportCsv">
+              <div><div style="font-weight:800;">تصدير كشف Excel عربي (CSV)</div><div style="font-size:12px; color:var(--text-muted);">كشف كامل بالطلاب وحالة السداد والمتأخرات</div></div>
+              <span>←</span>
+            </div>
+            <div class="settings-row" id="rowExportJson">
+              <div><div style="font-weight:800;">حفظ نسخة احتياطية كاملة (JSON)</div><div style="font-size:12px; color:var(--text-muted);">لأمان البيانات على جهازك</div></div>
+              <span>←</span>
+            </div>
+          </div>
+
+          <details style="margin-top:14px;">
+            <summary style="cursor:pointer; font-size:13px; font-weight:800; color:var(--text-muted);">إعدادات متقدمة (المزامنة السحابية الموحّدة Firebase)</summary>
+            <div class="settings-group" style="margin-top:10px;">
+              <div class="settings-row" id="rowAdvancedCloud">
+                <div>
+                  <div style="font-weight:800;">ربط Firebase (${state.cloudConnected ? 'متصل 🟢' : 'محلي'})</div>
+                  <div style="font-size:12px; color:var(--text-muted);">معرّف المساحة المشترك: <bdi>${E.escHtml(t.workspaceId || t.id)}</bdi></div>
+                </div>
+                <span>←</span>
+              </div>
+            </div>
+          </details>
+        </section>
+      </div>
+    `;
+  }
+
+  function bindSettingsEvents() {
+    const t = getTeacher();
+    document.getElementById('rowManageAssistants')?.addEventListener('click', openAssistantsModal);
+    document.getElementById('chkAsstRev')?.addEventListener('change', (e) => { t.assistantCanSeeRevenue = e.target.checked; saveState(); showToast('تم تحديث صلاحية السكرتير'); });
+    document.getElementById('rowExportCsv')?.addEventListener('click', exportCsvReport);
+    document.getElementById('rowExportJson')?.addEventListener('click', exportJsonBackup);
+    document.getElementById('rowAdvancedCloud')?.addEventListener('click', openFirebaseModal);
+    document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => { t.theme = b.getAttribute('data-set-theme'); saveState(); renderApp(); }));
+    document.getElementById('btnSaveBrand')?.addEventListener('click', () => {
+      const n = document.getElementById('inTName').value.trim();
+      const s = document.getElementById('inTSub').value.trim();
+      const p = document.getElementById('inTPin').value.replace(/\D/g, '').slice(0, 4);
+      if (n) { t.name = n; t.shortName = n.replace(/^أ\/\s*/, '').charAt(0) || 'م'; }
+      if (s) t.subject = s;
+      if (p.length === 4) t.ownerPin = p;
+      saveState(); showToast('تم حفظ بياناتك بنجاح ✓'); renderApp();
+    });
+  }
+
+  /* ==========================================================================
+     CORE ACTIONS & MODALS
+     ========================================================================== */
+  function recordAttendance(studentId, date, sessionGroupId, gradeScore, gradeMax) {
+    const t = getTeacher();
+    const s = t.students.find(x => x.id === studentId);
+    const isMakeup = E.isMakeupAttendance(s, sessionGroupId);
+    const ex = t.attendance.find(a => a.studentId === studentId && a.date === date);
+    if (ex) {
+      ex.status = 'present';
+      ex.sessionGroupId = sessionGroupId;
+      ex.isMakeup = isMakeup;
+      if (gradeScore !== null) {
+        ex.gradeScore = gradeScore; // Fixed: empty string now clears grade!
+        ex.gradeMax = gradeMax || '20';
+      }
+      ex.recordedBy = currentActorName();
+    } else {
+      t.attendance.push({
+        id: 'att_' + Date.now(), studentId, date, status: 'present',
+        sessionGroupId, isMakeup,
+        gradeScore: gradeScore || '', gradeMax: gradeMax || '20',
+        recordedBy: currentActorName()
+      });
+    }
+    saveState();
+  }
+
+  function recordMonthlyPayment(studentId, month, amount) {
+    const t = getTeacher();
+    const ex = E.getStudentPaymentForMonth(t, studentId, month);
+    if (ex) return ex;
+    const pay = {
+      id: 'pay_' + Date.now(), serial: E.generateReceiptSerial(t, TODAY),
+      studentId, month, amount: Number(amount) || 0,
+      paidAt: TODAY, recordedBy: currentActorName()
+    };
+    t.payments.push(pay);
+    saveState();
+    return pay;
+  }
+
+  function sendPresentWA(sid) {
+    const t = getTeacher();
+    const s = t.students.find(x => x.id === sid);
+    if (!s) return;
+    const rec = t.attendance.find(a => a.studentId === s.id && a.date === ui.activeDate);
+    const m = ui.activeDate.slice(0, 7);
+    const makeupLine = rec && rec.isMakeup ? '\n(حضور تعويض في مجموعة أخرى)' : '';
+    const gradeLine = rec && rec.gradeScore ? `\nدرجة الحصة: ${rec.gradeScore}${rec.gradeMax ? ' من ' + rec.gradeMax : ''}.` : '';
+    const unpaid = E.getUnpaidMonthsForStudent(t, s, m);
+    const payText = unpaid.length === 0 ? `خالص حتى ${E.formatMonthAr(m)} ✓` : `متأخر: ${unpaid.map(u => u.label).join(' + ')}`;
+    openWA(s.parentPhone, E.renderTemplate(t.templates.present, {
+      student: s.name, subject: t.subject, teacher: t.name,
+      date: E.formatDateAr(ui.activeDate), makeup: makeupLine, grade: gradeLine, payment: payText
+    }));
+  }
+
+  function sendAbsentWA(sid) {
+    const t = getTeacher();
+    const s = t.students.find(x => x.id === sid);
+    if (!s) return;
+    t.absentNotified = t.absentNotified || {};
+    t.absentNotified[`${ui.activeDate}_${s.id}`] = true;
+    saveState(); // Persisted & synced across devices!
+    openWA(s.parentPhone, E.renderTemplate(t.templates.absent, {
+      student: s.name, subject: t.subject, teacher: t.name, date: E.formatDateAr(ui.activeDate)
+    }));
+    renderApp();
+  }
+
+  function openWA(phone, msg) {
+    const url = E.buildWhatsAppUrl(phone, msg);
+    if (!url) { showToast('رقم واتساب غير مسجّل'); return; }
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  function openModal(title, html) {
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalBody').innerHTML = html;
+    document.getElementById('modalBackdrop').classList.add('open');
+  }
+  function closeModal() {
+    if (ui.activeQrScanner) { try { ui.activeQrScanner.stop().catch(() => {}); } catch (e) {} ui.activeQrScanner = null; }
+    document.getElementById('modalBackdrop').classList.remove('open');
+  }
+
+  function openChooseMonthPayModal(s, unpaidMonths) {
+    openModal(`اختيار الشهر المدفوع — ${s.name}`, `
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="font-size:13px; color:var(--text-muted);">الطالب عليه <strong>${unpaidMonths.length} شهور متأخرة</strong>. اختر الشهر الذي يدفعه الآن (سيُكتب في الإيصال الشهر المدفوع + تاريخ اليوم الفعلي):</div>
+        ${unpaidMonths.map(u => `
+          <button type="button" class="btn btn-outline" data-pick-paym="${u.month}" data-pick-fee="${u.fee}" style="justify-content:space-between; width:100%;">
+            <span>اشتراك شهر ${E.escHtml(u.label)}</span>
+            <strong>${u.fee} ج.م</strong>
+          </button>
+        `).join('')}
+      </div>
+    `);
+    document.querySelectorAll('[data-pick-paym]').forEach(b => b.addEventListener('click', () => {
+      const pm = b.getAttribute('data-pick-paym');
+      const fee = Number(b.getAttribute('data-pick-fee')) || 0;
+      const p = recordMonthlyPayment(s.id, pm, fee);
+      closeModal(); E.playChime('success', state.muted); renderApp();
+      openReceiptModal(p, s, `اشتراك شهر ${E.formatMonthAr(pm)}`);
+    }));
+  }
+
+  function openReceiptModal(pay, s, periodLabel) {
+    const t = getTeacher();
+    const g = E.getGroupById(t, s.groupId);
+    const rObj = {
+      serial: pay.serial, teacherName: t.name, subject: t.subject,
+      studentName: s.name, studentCode: s.code,
+      groupName: g ? g.name : '',
+      periodLabel, amount: pay.amount,
+      paidAtLabel: E.formatDateAr(pay.paidAt || TODAY),
+      recordedBy: pay.recordedBy || currentActorName(),
+      accentColor: getComputedStyle(document.body).getPropertyValue('--primary').trim() || '#1E3A5F'
+    };
+    openModal('إيصال سداد رسمي', `
+      <div class="thermal-preview">
+        <div style="text-align:center; border-bottom:1px dashed #CBD5E1; padding-bottom:10px; margin-bottom:10px;">
+          <div style="font-size:17px; font-weight:900;">${E.escHtml(rObj.teacherName)}</div>
+          <div style="font-size:12px; color:#64748B;">${E.escHtml(rObj.subject)}</div>
+          <div style="font-family:monospace; font-weight:800; font-size:12px; margin-top:4px;">${E.escHtml(rObj.serial)}</div>
+        </div>
+        <div class="receipt-row"><span>الطالب</span><strong>${E.escHtml(rObj.studentName)} (#${E.escHtml(rObj.studentCode)})</strong></div>
+        <div class="receipt-row"><span>البيان</span><strong>${E.escHtml(rObj.periodLabel)}</strong></div>
+        <div class="receipt-row"><span>المبلغ</span><strong style="color:#047857; font-size:16px;">${rObj.amount} ج.م</strong></div>
+        <div class="receipt-row"><span>تاريخ التحصيل الفعلي</span><strong>${E.escHtml(rObj.paidAtLabel)}</strong></div>
+        <div class="receipt-row"><span>المُحصِّل</span><strong>${E.escHtml(rObj.recordedBy)}</strong></div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px;">
+        <button type="button" class="btn btn-whatsapp btn-sm" id="btnRecWa">${ICONS.whatsapp}<span>إرسال واتساب</span></button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnRecPng">${ICONS.download}<span>صورة PNG</span></button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnRec58">${ICONS.printer}<span>حراري 58mm</span></button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnRec80">${ICONS.printer}<span>حراري 80mm</span></button>
+      </div>
+    `);
+    document.getElementById('btnRecWa').addEventListener('click', () => {
+      openWA(s.parentPhone, E.renderTemplate(t.templates.receipt, { serial: rObj.serial, teacher: rObj.teacherName, student: rObj.studentName, code: rObj.studentCode, period: rObj.periodLabel, amount: rObj.amount, date: rObj.paidAtLabel }));
+    });
+    document.getElementById('btnRecPng').addEventListener('click', async () => {
+      const url = E.generateReceiptPngDataUrl(rObj);
+      try {
+        const blob = await (await fetch(url)).blob();
+        const file = new File([blob], `${rObj.serial}.png`, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: rObj.serial }); return; }
+      } catch (e) {}
+      const a = document.createElement('a'); a.href = url; a.download = `${rObj.serial}.png`; document.body.appendChild(a); a.click(); a.remove();
+      showToast('تم حفظ صورة الإيصال PNG');
+    });
+    document.getElementById('btnRec58').addEventListener('click', () => { document.body.classList.add('print-thermal-58'); window.print(); setTimeout(() => document.body.classList.remove('print-thermal-58'), 500); });
+    document.getElementById('btnRec80').addEventListener('click', () => { document.body.classList.add('print-thermal-80'); window.print(); setTimeout(() => document.body.classList.remove('print-thermal-80'), 500); });
+  }
+
+  function buildDualIdCardHtml(t, s) {
+    const g = E.getGroupById(t, s.groupId);
+    return `
+      <div class="id-card">
+        <div class="dual-id-head">
+          <div><div style="font-size:15px; font-weight:900;">${E.escHtml(t.name)}</div><div style="font-size:11px; opacity:0.85;">${E.escHtml(t.subject)}</div></div>
+          <span class="dual-id-code"><bdi>#${E.escHtml(s.code)}</bdi></span>
+        </div>
+        <div class="dual-id-body">
+          <div class="qr-box">${E.buildQrSvg(s.code)}</div>
+          <div style="min-width:0;">
+            <div style="font-size:16px; font-weight:900;">${E.escHtml(s.name)}</div>
+            <div style="font-size:12px; color:#475569; margin-top:3px;">${E.escHtml(g ? g.name : '')}</div>
+            <div style="font-size:11px; color:#64748B; margin-top:6px;">ولي الأمر: <bdi>${E.escHtml(s.parentPhone)}</bdi></div>
+          </div>
+        </div>
+        <div class="barcode-strip">${E.buildBarcodeSvg(s.code, 34)}</div>
+      </div>
+    `;
+  }
+
+  function openBatchPrintModal() {
+    const t = getTeacher();
+    openModal('طباعة الكارنيهات (8 على ورقة A4)', `
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="field"><label>اختر المجموعة</label>
+          <select id="selBatchG" class="input"><option value="all">كل الطلاب (${t.students.length})</option>${t.groups.map(g => `<option value="${g.id}">${E.escHtml(g.name)}</option>`).join('')}</select>
+        </div>
+        <button type="button" class="btn btn-primary" id="btnRunBatch" style="width:100%;">${ICONS.printer}<span>طباعة / حفظ PDF</span></button>
+      </div>
+    `);
+    document.getElementById('btnRunBatch').addEventListener('click', () => {
+      const f = document.getElementById('selBatchG').value;
+      const list = t.students.filter(s => f === 'all' || s.groupId === f);
+      document.getElementById('printBatchArea').innerHTML = list.map(s => `<div class="batch-card-cell">${buildDualIdCardHtml(t, s)}</div>`).join('');
+      closeModal(); document.body.classList.add('print-batch-a4'); window.print();
+      setTimeout(() => document.body.classList.remove('print-batch-a4'), 600);
+    });
+  }
+
+  function openQrScannerModal() {
+    openModal('مسح كود الطالب بالكاميرا', `
+      <div style="display:flex; flex-direction:column; gap:12px; text-align:center;">
+        <div id="qrCamArea" style="width:100%; min-height:240px; border-radius:16px; overflow:hidden; background:#0F172A; display:flex; align-items:center; justify-content:center; color:#FFFFFF; font-size:13px;">جاري تشغيل الكاميرا...</div>
+        <div style="font-size:12px; color:var(--text-muted);">وجّه الكاميرا لـ QR الطالب — أو استخدم القارئ الخارجي USB/Bluetooth مباشرة في أي وقت.</div>
+      </div>
+    `);
+    if (typeof window.Html5Qrcode !== 'function') { document.getElementById('qrCamArea').textContent = 'تأكد من فتح التطبيق عبر رابط HTTPS أو تطبيق الأندرويد لتشغيل الكاميرا.'; return; }
+    try {
+      const sc = new window.Html5Qrcode('qrCamArea');
+      ui.activeQrScanner = sc;
+      sc.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 210, height: 210 } }, (txt) => {
+        closeModal(); handleScannedCode(txt, false);
+      }, () => {}).catch(() => { const el = document.getElementById('qrCamArea'); if (el) el.textContent = 'اسمح بصلاحية الكاميرا من المتصفح أو إعدادات الهاتف.'; });
+    } catch (e) {}
+  }
+
+  function openTransferStudentModal(sid) {
+    const t = getTeacher();
+    const s = t.students.find(x => x.id === sid);
+    if (!s) return;
+    const currGrp = E.getGroupById(t, s.groupId);
+    openModal(`نقل الطالب: ${s.name}`, `
+      <form id="transferStuForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div style="padding:10px 12px; border-radius:12px; background:var(--bg); font-size:13px; color:var(--text-muted);">
+          المجموعة الحالية: <strong style="color:var(--text);">${E.escHtml(currGrp ? currGrp.name : 'بدون مجموعة')}</strong>
+        </div>
+        <div class="field">
+          <label>نقل إلى مجموعة</label>
+          <select id="fTransTarget" class="input">
+            ${t.groups.map(g => `<option value="${g.id}" ${s.groupId === g.id ? 'selected' : ''}>${E.escHtml(g.name)} (${g.monthlyFee} ج.م/شهر)</option>`).join('')}
+          </select>
+        </div>
+        <div style="font-size:12px; color:var(--success); font-weight:700;">✓ يتم الاحتفاظ بكامل سجل الحضور والامتحانات والإيصالات السابقة (بأسعارها القديمة) دون أي فقد.</div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">تأكيد النقل الآن</button>
+      </form>
+    `);
+    document.getElementById('transferStuForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const gid = document.getElementById('fTransTarget').value;
+      const g = E.getGroupById(t, gid);
+      s.groupId = gid;
+      saveState(); closeModal(); showToast(`تم نقل ${s.name} إلى ${g ? g.name : 'المجموعة الجديدة'} ✓`); renderApp();
+    });
+  }
+
+  function openStudentFormModal(sid) {
+    const t = getTeacher();
+    const ed = sid ? t.students.find(s => s.id === sid) : null;
+    openModal(ed ? 'تعديل بيانات الطالب' : 'إضافة طالب جديد', `
+      <form id="stuForm" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="field"><label>اسم الطالب *</label><input id="fSName" class="input" required value="${E.escHtml(ed ? ed.name : '')}" /></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="field"><label>رقم ولي الأمر (واتساب) *</label><input id="fPPhone" class="input" required inputmode="tel" placeholder="010..." value="${E.escHtml(ed ? ed.parentPhone : '')}" /></div>
+          <div class="field"><label>رقم الطالب الشخصي</label><input id="fSPhone" class="input" inputmode="tel" placeholder="010..." value="${E.escHtml(ed ? ed.phone : '')}" /></div>
+        </div>
+        <div id="phoneGuardMsg" class="phone-alert"></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="field"><label>الكود *</label><input id="fSCode" class="input" required value="${E.escHtml(ed ? ed.code : E.generateNextCode(t))}" /></div>
+          <div class="field"><label>بداية الاشتراك (شهر)</label><input id="fJMonth" type="month" class="input" value="${E.escHtml(ed ? (ed.joinedMonth || THIS_MONTH) : THIS_MONTH)}" /></div>
+        </div>
+        <div class="field"><label>المجموعة *</label><select id="fGId" class="input">${t.groups.map(g => `<option value="${g.id}" ${ed && ed.groupId === g.id ? 'selected' : ''}>${E.escHtml(g.name)} (${g.monthlyFee} ج.م)</option>`).join('')}</select></div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; cursor:pointer;">
+          <input type="checkbox" id="fPVer" ${ed && ed.parentVerified ? 'checked' : ''} style="width:18px; height:18px;" />
+          <span>رقم ولي الأمر موثّق ✓ (تأكدنا منه فعلياً)</span>
+        </label>
+        <div class="field"><label>ملاحظة (اختياري)</label><input id="fSNote" class="input" value="${E.escHtml(ed ? ed.note : '')}" /></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">${ed ? 'حفظ التعديل' : 'إضافة الطالب'}</button>
+      </form>
+    `);
+
+    const pInp = document.getElementById('fPPhone');
+    const sInp = document.getElementById('fSPhone');
+    const alertBox = document.getElementById('phoneGuardMsg');
+    const runGuard = () => {
+      const res = E.checkParentPhoneGuard(t, sInp.value, pInp.value, ed ? ed.id : null);
+      if (!res.ok) { alertBox.className = 'phone-alert error'; alertBox.textContent = res.error; return false; }
+      if (res.warning) { alertBox.className = 'phone-alert warn'; alertBox.textContent = res.warning; return true; }
+      alertBox.className = 'phone-alert'; alertBox.textContent = ''; return true;
+    };
+    pInp.addEventListener('blur', runGuard);
+    sInp.addEventListener('blur', runGuard);
+
+    document.getElementById('stuForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!runGuard()) { E.playChime('error', state.muted); return; }
+      const obj = {
+        id: ed ? ed.id : 'stu_' + Date.now(),
+        name: document.getElementById('fSName').value.trim(),
+        phone: sInp.value.trim(),
+        parentPhone: pInp.value.trim(),
+        parentVerified: document.getElementById('fPVer').checked,
+        code: document.getElementById('fSCode').value.trim(),
+        joinedMonth: document.getElementById('fJMonth').value || THIS_MONTH,
+        groupId: document.getElementById('fGId').value,
+        note: document.getElementById('fSNote').value.trim()
+      };
+      if (ed) Object.assign(ed, obj); else t.students.push(obj);
+      ui.selectedStudentId = obj.id; ui.activeStudentId = obj.id;
+      saveState(); closeModal(); showToast(ed ? 'تم تحديث بيانات الطالب ✓' : 'تمت إضافة الطالب ✓'); renderApp();
+    });
+  }
+
+  function openExamFormModal() {
+    const t = getTeacher();
+    openModal('إنشاء امتحان شامل / دوري جديد', `
+      <form id="examForm" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="field"><label>اسم الامتحان *</label><input id="fExT" class="input" required placeholder="مثال: امتحان الفصل الأول (شامل)" /></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="field"><label>التاريخ</label><input id="fExD" type="date" class="input" value="${TODAY}" /></div>
+          <div class="field"><label>الدرجة العظمى *</label><input id="fExM" type="number" class="input" required value="50" min="1" /></div>
+        </div>
+        <div class="field"><label>المجموعة المستهدفة</label>
+          <select id="fExG" class="input">
+            <option value="all">كل المجموعات</option>
+            ${t.groups.map(g => `<option value="${g.id}">${E.escHtml(g.name)}</option>`).join('')}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">إنشاء الامتحان وبدء الرصد</button>
+      </form>
+    `);
+    document.getElementById('examForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ex = {
+        id: 'ex_' + Date.now(),
+        title: document.getElementById('fExT').value.trim(),
+        date: document.getElementById('fExD').value || TODAY,
+        maxScore: Number(document.getElementById('fExM').value) || 50,
+        groupId: document.getElementById('fExG').value,
+        scores: {}
+      };
+      t.exams.push(ex);
+      ui.selectedExamId = ex.id;
+      ui.tab = 'exams';
+      saveState(); closeModal(); showToast('تم إنشاء الامتحان ✓'); renderApp();
+    });
+  }
+
+  function openGroupFormModal(gid) {
+    const t = getTeacher();
+    const ed = gid ? E.getGroupById(t, gid) : null;
+    openModal(ed ? 'تعديل المجموعة' : 'إضافة مجموعة جديدة', `
+      <form id="grpForm" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="field"><label>اسم المجموعة ومواعيدها *</label><input id="fGN" class="input" required value="${E.escHtml(ed ? ed.name : '')}" /></div>
+        <div class="field"><label>الصف</label><input id="fGG" class="input" value="${E.escHtml(ed ? ed.grade : '')}" /></div>
+        <div class="field"><label>الاشتراك الشهري (ج.م) ${!isOwner() && ed ? '(يُعدّله المدرس فقط)' : '*'}</label><input id="fGF" type="number" class="input" required value="${ed ? ed.monthlyFee : 200}" ${!isOwner() && ed ? 'readonly style="opacity:0.65;"' : ''} /></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">حفظ</button>
+      </form>
+    `);
+    document.getElementById('grpForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const obj = { name: document.getElementById('fGN').value.trim(), grade: document.getElementById('fGG').value.trim(), monthlyFee: Number(document.getElementById('fGF').value) || 0 };
+      if (ed) Object.assign(ed, obj); else t.groups.push({ id: 'grp_' + Date.now(), ...obj });
+      saveState(); closeModal(); showToast('تم الحفظ ✓'); renderApp();
+    });
+  }
+
+  function openAssistantsModal() {
+    const t = getTeacher();
+    openModal('إدارة السكرتارية والمساعدين', `
+      <div class="list-stack" style="margin-bottom:14px;">
+        ${(t.assistants || []).map(a => `
+          <div class="item-row">
+            <div class="item-info"><div class="item-name">${E.escHtml(a.name)}</div><div class="item-meta"><span>PIN: ${E.escHtml(a.pin)}</span><span>${E.escHtml(a.email)}</span></div></div>
+            <button type="button" class="btn btn-danger-outline btn-sm" data-del-asst="${a.id}">إزالة</button>
+          </div>
+        `).join('') || `<div class="empty-state" style="padding:14px;">لا يوجد مساعدون بعد.</div>`}
+      </div>
+      <form id="asstForm" style="display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--border); padding-top:12px;">
+        <div class="field"><label>اسم السكرتير / المساعد</label><input id="fAN" class="input" required /></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="field"><label>الإيميل (لمزامنة Firebase)</label><input id="fAE" type="email" class="input" required /></div>
+          <div class="field"><label>رمز PIN (4 أرقام)</label><input id="fAP" class="input" maxlength="4" inputmode="numeric" required placeholder="2222" /></div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">إضافة سكرتير</button>
+      </form>
+    `);
+    document.querySelectorAll('[data-del-asst]').forEach(b => b.addEventListener('click', () => {
+      t.assistants = t.assistants.filter(x => x.id !== b.getAttribute('data-del-asst'));
+      saveState(); openAssistantsModal();
+    }));
+    document.getElementById('asstForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      t.assistants.push({ id: 'asst_' + Date.now(), name: document.getElementById('fAN').value.trim(), email: document.getElementById('fAE').value.trim().toLowerCase(), pin: document.getElementById('fAP').value.replace(/\D/g, '').slice(0, 4) || '2222', active: true });
+      saveState(); showToast('تمت إضافة المساعد ✓'); openAssistantsModal();
+    });
+  }
+
+  function openFirebaseModal() {
+    const t = getTeacher();
+    openModal('المزامنة السحابية الموحّدة (Firebase)', `
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="font-size:12px; color:var(--text-muted);">استخدم <strong>نفس معرّف المساحة</strong> على جهاز المدرس وجهاز السكرتير لتتزامن البيانات لحظياً بينكم حتى لو دخل كل منكم بإيميل مختلف.</div>
+        <div class="field"><label>معرّف المساحة المشترك (Workspace ID)</label><input id="fFbWid" class="input" value="${E.escHtml(t.workspaceId || state.cloudWorkspaceId || t.id)}" placeholder="istishari_center" /></div>
+        <div class="field"><label>إعدادات firebaseConfig (JSON)</label><textarea id="fFbJ" class="input" rows="4" placeholder='{"apiKey":"...","projectId":"..."}'>${E.escHtml(state.firebaseConfigText || '')}</textarea></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="field"><label>البريد الإلكتروني</label><input id="fFbE" type="email" class="input" /></div>
+          <div class="field"><label>كلمة المرور</label><input id="fFbP" type="password" class="input" /></div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-primary" id="btnFbGo" style="flex:1;">اتصال ومزامنة</button>
+          ${state.cloudConnected ? `<button type="button" class="btn btn-danger-outline" id="btnFbOff">قطع</button>` : ''}
+        </div>
+      </div>
+    `);
+    document.getElementById('btnFbGo').addEventListener('click', async () => {
+      try {
+        const wid = document.getElementById('fFbWid').value.trim() || t.id;
+        const cfg = JSON.parse(document.getElementById('fFbJ').value.trim());
+        state.firebaseConfigText = document.getElementById('fFbJ').value.trim();
+        t.workspaceId = wid;
+        state.cloudWorkspaceId = wid;
+        const email = document.getElementById('fFbE').value.trim();
+        const pass = document.getElementById('fFbP').value;
+        await Cloud.initAndSignIn(cfg, email, pass);
+        state.cloudConnected = true;
+        await Cloud.pushWorkspaceData(wid, t);
+        Cloud.subscribeWorkspace(wid, (rem) => {
+          if (rem && rem.students) { state.teachers[t.id] = { ...t, ...rem }; saveState(); renderApp(); }
+        });
+        saveState(); closeModal(); showToast('تم تفعيل المزامنة السحابية الموحّدة 🟢'); renderApp();
+      } catch (err) { showToast('خطأ: ' + (err.message || 'تأكد من بيانات Firebase')); }
+    });
+    document.getElementById('btnFbOff')?.addEventListener('click', async () => {
+      await Cloud.signOutCloud(); state.cloudConnected = false; saveState(); closeModal(); renderApp();
+    });
+  }
+
+  function openConfirmModal(title, msg, onYes) {
+    openModal(title, `
+      <div style="font-size:14px; color:var(--text-muted); margin-bottom:16px;">${E.escHtml(msg)}</div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-danger-outline" id="cYes" style="flex:1;">نعم، تأكيد</button>
+        <button type="button" class="btn btn-outline" id="cNo" style="flex:1;">إلغاء</button>
+      </div>
+    `);
+    document.getElementById('cYes').addEventListener('click', () => { closeModal(); onYes(); });
+    document.getElementById('cNo').addEventListener('click', closeModal);
+  }
+
+  function exportCsvReport() {
+    const t = getTeacher();
+    const m = ui.paymentsMonth;
+    const rows = [['الكود', 'الاسم', 'المجموعة', 'ولي الأمر', 'توثيق الرقم', `حالة ${E.formatMonthAr(m)}`, 'عدد الشهور المتأخرة']];
+    t.students.forEach(s => {
+      const g = E.getGroupById(t, s.groupId);
+      const st = E.getStudentPaymentForMonth(t, s.id, m) ? 'مدفوع' : 'متأخر';
+      const arr = E.getUnpaidMonthsForStudent(t, s, m).length;
+      rows.push([s.code, s.name, g ? g.name : '', s.parentPhone, s.parentVerified ? 'موثّق' : 'غير موثّق', st, arr]);
+    });
+    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    downloadBlob(csv, `كشف_السنتر_${m}.csv`, 'text/csv;charset=utf-8;');
+    showToast('تم تصدير كشف Excel ✓');
+  }
+
+  function exportJsonBackup() {
+    downloadBlob(JSON.stringify(state, null, 2), `نسخة_احتياطية_${TODAY}.json`, 'application/json');
+    showToast('تم حفظ النسخة الاحتياطية ✓');
+  }
+
+  function downloadBlob(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function openBookletFormModal() {
+    if (!isOwner()) { showToast('إضافة وتسعير المذكرات من صلاحية المدرس فقط'); return; }
+    const t = getTeacher();
+    openModal('إضافة مذكرة جديدة (للشرح أو المراجعة)', `
+      <form id="bkForm" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="field"><label>اسم المذكرة *</label><input id="fBkT" class="input" required placeholder="مثال: مذكرة الفصل الثاني (شرح)" /></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="field"><label>السعر (ج.م) *</label><input id="fBkP" type="number" class="input" required value="50" min="0" /></div>
+          <div class="field"><label>الصف الدراسي</label><input id="fBkG" class="input" placeholder="أولى ثانوي" /></div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">إضافة المذكرة</button>
+      </form>
+    `);
+    document.getElementById('bkForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const bk = { id: 'bk_' + Date.now(), title: document.getElementById('fBkT').value.trim(), price: Number(document.getElementById('fBkP').value) || 0, grade: document.getElementById('fBkG').value.trim() };
+      t.booklets.push(bk);
+      ui.activeBookletId = bk.id;
+      saveState(); closeModal(); showToast('تمت إضافة المذكرة ✓'); renderApp();
+    });
+  }
+
+  /* ==========================================================================
+     ROLE-SPECIFIC INTERACTIVE COACH-MARK TOUR (تعليمات تفاعلية على الأيقونات)
+     ========================================================================== */
+  function getTourSteps() {
+    if (isOwner()) {
+      return [
+        { sel: '#tourSessionBar', title: 'تقسيم الصفوف والمجموعات', body: 'من هنا تختار الصف والمجموعة الشغالة الآن، أو تنشئ مجموعة جديدة بضغطة واحدة، أو تفتح حصة مراجعة إضافية.' },
+        { sel: '#tourModeSwitch', title: 'وضع ساعة الذروة ⇄ بطاقة QR', body: 'اختر «كشف ساعة الذروة» لو 30 طالب دخلوا سوا أو الكاميرا علّقت، أو «بطاقة الطالب» للعمل مع QR والقارئ الخارجي.' },
+        { sel: '#tourRushSheet', title: 'كشف المجموعة والمذكرات', body: 'شبه شيت الإكسيل تماماً: تحضير + اشتراك الشهر + استلام ودفع المذكرة بلمسة واحدة، وتقدر تضيف مذكرات جديدة بأسعارها من زر «+ مذكرة».' },
+        { sel: '[data-nav="exams"]', title: 'الامتحانات الشاملة والدورية', body: 'قسم مخصص لامتحانات كل أسبوعين أو الشهر: رصد الدرجات، ترتيب الأوائل، وإرسال النتيجة لولي الأمر على واتساب.' },
+        { sel: '[data-nav="settings"]', title: 'إدارة السكرتير والمزامنة السحابية', body: 'من الإعدادات تغيّر اسمك ورمز PIN، وتضيف سكرتير بصلاحيات آمنة، وتفعّل مزامنة Firebase بـ Workspace ID مشترك.' },
+        { sel: '#btnLockApp', title: 'قفل الشاشة وتبديل المستخدم', body: 'اضغط هنا لقفل الشاشة أو الدخول برمز السكرتير (2222) أو حساب زميلك (3333) بخصوصية كاملة.' }
+      ];
+    }
+    return [
+      { sel: '#tourSessionBar', title: '1) اختيار المجموعة أو إضافتها', body: 'أول ما تبدأ الحصة اختار الصف والمجموعة من هنا؛ ومن صلاحيتك أيضاً إضافة مجموعة جديدة أو تعديل مواعيدها لزميلك المدرس.' },
+      { sel: '#tourRushSheet', title: '2) كشف ساعة الذروة (بديل الإكسيل)', body: 'لو الطلاب دخلوا مع بعض أو الكاميرا علّقت: اضغط ضغطة واحدة قدام اسم الطالب لتسجيل الحضور، تحصيل الشهر، أو تسليم المذكرة.' },
+      { sel: '#btnCmdQr', title: '3) مسح QR وحضور التعويض', body: 'امسح كارنيه الطالب بالكاميرا أو القارئ الخارجي؛ لو الطالب من مجموعة تانية هيتسجل تلقائياً «حضور تعويض».' },
+      { sel: '#btnRushAddStu', title: '4) إضافة طالب جديد وحارس الأرقام', body: 'من صلاحيتك تسجيل أي طالب جديد؛ السيستم بيمنع تلقائياً إن الطالب يكتب رقمه الشخصي مكان رقم ولي أمره.' },
+      { sel: '.b-queue', title: '5) طابور غياب المجموعة فقط', body: 'بيظهر هنا الغائبون من المجموعة المفتوحة بس، وحالة «تم الإرسال ✓» بتتحفظ وتتزامن مع المدرس لحظياً.' },
+      { sel: '#btnLockApp', title: '6) قفل الشاشة بعد انتهاء الحصة', body: 'اضغط على القفل لقفل الشاشة أو تسليم الجهاز للمدرس للدخول برمز PIN الخاص به.' }
+    ];
+  }
+
+  function startGuidedTour() {
+    if (ui.tab !== 'home') { ui.tab = 'home'; renderApp(); }
+    ui.tourActive = true;
+    ui.tourStep = 0;
+    renderTourOverlay();
+  }
+
+  function stopGuidedTour() {
+    ui.tourActive = false;
+    document.getElementById('tourLayer')?.remove();
+  }
+
+  function renderTourOverlay() {
+    document.getElementById('tourLayer')?.remove();
+    if (!ui.tourActive) return;
+    const steps = getTourSteps();
+    const step = steps[ui.tourStep];
+    if (!step) { stopGuidedTour(); return; }
+
+    let target = document.querySelector(step.sel);
+    if (!target || target.offsetParent === null) target = document.querySelector('.top-shell');
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    const rect = target.getBoundingClientRect();
+    const pad = 6;
+    const layer = document.createElement('div');
+    layer.id = 'tourLayer';
+    const roleLabel = isOwner() ? 'تعليمات المدرس' : 'تعليمات السكرتير';
+
+    const popW = Math.min(340, window.innerWidth - 28);
+    let topPos = rect.bottom + 14;
+    if (topPos + 210 > window.innerHeight) topPos = Math.max(16, rect.top - 210);
+    let leftPos = Math.min(Math.max(14, rect.left + (rect.width / 2) - (popW / 2)), window.innerWidth - popW - 14);
+
+    layer.innerHTML = `
+      <div class="tour-highlight" style="top:${Math.max(4, rect.top - pad)}px; left:${Math.max(4, rect.left - pad)}px; width:${rect.width + pad * 2}px; height:${rect.height + pad * 2}px;"></div>
+      <div class="tour-popover" style="top:${topPos}px; left:${leftPos}px;">
+        <span class="tour-role-tag">${roleLabel} • ${ui.tourStep + 1} من ${steps.length}</span>
+        <h4 class="tour-title">${E.escHtml(step.title)}</h4>
+        <p class="tour-body">${E.escHtml(step.body)}</p>
+        <div class="tour-foot">
+          <button type="button" class="btn btn-outline btn-sm" id="btnTourClose">إنهاء</button>
+          <div style="display:flex; gap:6px;">
+            ${ui.tourStep > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="btnTourPrev">السابق</button>` : ''}
+            <button type="button" class="btn btn-primary btn-sm" id="btnTourNext">${ui.tourStep < steps.length - 1 ? 'التالي ←' : 'فهمت ✓'}</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(layer);
+    document.getElementById('btnTourClose').addEventListener('click', stopGuidedTour);
+    document.getElementById('btnTourPrev')?.addEventListener('click', () => { ui.tourStep--; renderTourOverlay(); });
+    document.getElementById('btnTourNext').addEventListener('click', () => {
+      if (ui.tourStep < steps.length - 1) { ui.tourStep++; renderTourOverlay(); }
+      else { stopGuidedTour(); showToast('أصبحت جاهزاً للعمل الآن ✓'); }
+    });
+  }
+
+  function renderApp() {
+    const t = getTeacher();
+    document.title = t.name ? `${t.name} — متابعة السنتر` : 'متابعة السنتر';
+    document.body.setAttribute('data-theme', t.theme || 'navy');
+    document.body.setAttribute('data-mode', state.mode || 'light');
+    if (ui.locked) renderLoginGate();
+    else renderMainShell();
+  }
+
+  document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+  document.getElementById('modalBackdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeModal(); });
+
+  renderApp();
+})();
