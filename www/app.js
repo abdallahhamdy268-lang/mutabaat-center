@@ -1271,19 +1271,23 @@
             <div class="field"><label>المادة الدراسية</label><input id="inTSub" class="input" value="${E.escHtml(t.subject)}" /></div>
             <div class="field"><label>رمز PIN للدخول (4 أرقام)</label><input id="inTPin" class="input" maxlength="4" inputmode="numeric" value="${E.escHtml(t.ownerPin)}" /></div>
             <div class="field">
-              <label>لون الهوية</label>
-              <div class="chips-row">
+              <label>لون الهوية (الثيم)</label>
+              <div class="chips-row" style="align-items:center;">
                 ${[
                   { id: 'navy', l: 'كحلي وذهبي', c: '#141B2D' },
-                  { id: 'emerald', l: 'زمردي', c: '#0B4635' },
-                  { id: 'plum', l: 'أرجواني عنابي', c: '#4E1632' },
-                  { id: 'teal', l: 'بترولي', c: '#0D4A56' },
-                  { id: 'slate', l: 'أزرق رمادي', c: '#1E293B' }
+                  { id: 'emerald', l: 'زمردي', c: '#0A4F3A' },
+                  { id: 'plum', l: 'أرجواني عنابي', c: '#5E1437' },
+                  { id: 'teal', l: 'بترولي', c: '#0A5261' },
+                  { id: 'slate', l: 'أزرق رمادي', c: '#1E3A5F' }
                 ].map(th => `
                   <button type="button" class="chip ${t.theme === th.id ? 'active' : ''}" data-set-theme="${th.id}" style="display:inline-flex; align-items:center; gap:6px;">
                     <span class="theme-dot" style="background:${th.c};"></span><span>${th.l}</span>
                   </button>
                 `).join('')}
+                <label class="theme-custom-wrap" title="اختر أي لون تحبه">
+                  <input type="color" id="inCustomTheme" value="${/^#[0-9a-fA-F]{6}$/.test(t.customThemeColor || '') ? t.customThemeColor : '#5E1437'}" />
+                  <span>لون مخصص</span>
+                </label>
               </div>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="btnSaveBrand" style="align-self:flex-start;">حفظ التغييرات</button>
@@ -1356,7 +1360,21 @@
       });
     });
     document.getElementById('rowAdvancedCloud')?.addEventListener('click', openFirebaseModal);
-    document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => { t.theme = b.getAttribute('data-set-theme'); saveState(); renderApp(); }));
+    document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => {
+      t.theme = b.getAttribute('data-set-theme');
+      t.customThemeColor = '';
+      saveState(); applyTheme(t); renderApp();
+    }));
+    document.getElementById('inCustomTheme')?.addEventListener('input', (e) => {
+      t.theme = 'custom';
+      t.customThemeColor = e.target.value;
+      applyTheme(t);
+    });
+    document.getElementById('inCustomTheme')?.addEventListener('change', (e) => {
+      t.theme = 'custom';
+      t.customThemeColor = e.target.value;
+      saveState(); applyTheme(t); renderApp();
+    });
     document.getElementById('btnSaveBrand')?.addEventListener('click', () => {
       const n = document.getElementById('inTName').value.trim();
       const s = document.getElementById('inTSub').value.trim();
@@ -1950,11 +1968,54 @@
     });
   }
 
+  function hexToRgb(hex) {
+    const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '');
+    return m ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) } : null;
+  }
+  function mixHex(hex, targetHex, weight) {
+    const a = hexToRgb(hex), b = hexToRgb(targetHex);
+    if (!a || !b) return hex;
+    const w = Math.max(0, Math.min(1, weight));
+    const toH = (v) => Math.round(v).toString(16).padStart(2, '0');
+    return '#' + toH(a.r + (b.r - a.r) * w) + toH(a.g + (b.g - a.g) * w) + toH(a.b + (b.b - a.b) * w);
+  }
+  function applyTheme(t) {
+    const themeId = (t && t.theme) || 'navy';
+    const modeId = state.mode || 'light';
+    const htmlEl = document.documentElement;
+    const bodyEl = document.body;
+    htmlEl.setAttribute('data-theme', themeId);
+    htmlEl.setAttribute('data-mode', modeId);
+    bodyEl.setAttribute('data-theme', themeId);
+    bodyEl.setAttribute('data-mode', modeId);
+
+    const customVars = ['--hero-bg', '--hero-bg-2', '--bg', '--surface-2', '--accent-soft', '--border-accent'];
+    if (themeId === 'custom' && t && /^#[0-9a-fA-F]{6}$/.test(t.customThemeColor || '')) {
+      const base = t.customThemeColor;
+      const lighter = mixHex(base, '#FFFFFF', 0.22);
+      const isDark = modeId === 'dark';
+      const bg = isDark ? mixHex(base, '#05070B', 0.86) : mixHex(base, '#FFFFFF', 0.89);
+      const sf2 = isDark ? mixHex(base, '#0A0E17', 0.68) : mixHex(base, '#FFFFFF', 0.78);
+      const soft = isDark ? `rgba(${hexToRgb(base).r},${hexToRgb(base).g},${hexToRgb(base).b},0.28)` : mixHex(base, '#FFFFFF', 0.82);
+      htmlEl.style.setProperty('--hero-bg', base);
+      htmlEl.style.setProperty('--hero-bg-2', lighter);
+      htmlEl.style.setProperty('--bg', bg);
+      htmlEl.style.setProperty('--surface-2', sf2);
+      htmlEl.style.setProperty('--accent-soft', soft);
+      htmlEl.style.setProperty('--border-accent', soft);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', base);
+    } else {
+      customVars.forEach(v => htmlEl.style.removeProperty(v));
+      const colors = { navy: '#141B2D', emerald: '#0A4F3A', plum: '#5E1437', burgundy: '#5E1437', teal: '#0A5261', slate: '#1E3A5F' };
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', colors[themeId] || '#141B2D');
+    }
+  }
   function renderApp() {
     const t = getTeacher();
     document.title = t.name ? `${t.name} — متابعة السنتر` : 'متابعة السنتر';
-    document.body.setAttribute('data-theme', t.theme || 'navy');
-    document.body.setAttribute('data-mode', state.mode || 'light');
+    applyTheme(t);
     if (ui.locked) renderLoginGate();
     else renderMainShell();
   }
