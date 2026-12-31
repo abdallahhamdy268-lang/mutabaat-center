@@ -57,7 +57,7 @@
 
   function normalizeEgyptPhone(raw) {
     if (!raw) return '';
-    let digits = String(raw).replace(/[^\d]/g, '');
+    let digits = toAsciiDigits(raw).replace(/[^\d]/g, '');
     if (!digits) return '';
     if (digits.startsWith('0020')) digits = digits.slice(2);
     if (digits.startsWith('20') && digits.length === 12) return digits;
@@ -67,7 +67,7 @@
   }
 
   function validateEgyptPhone(raw) {
-    const clean = String(raw || '').replace(/[^\d]/g, '');
+    const clean = toAsciiDigits(raw).replace(/[^\d]/g, '');
     if (!clean) return { valid: false, normalized: '', error: 'يرجى إدخال رقم الموبايل' };
     const norm = normalizeEgyptPhone(clean);
     if (/^20(10|11|12|15)\d{8}$/.test(norm)) {
@@ -155,7 +155,7 @@
 
   function computeMonthlySummary(teacher, month, groupFilter) {
     const students = (teacher && teacher.students || []).filter(s =>
-      !groupFilter || groupFilter === 'all' || s.groupId === groupFilter
+      (!groupFilter || groupFilter === 'all' || s.groupId === groupFilter) && (!s.joinedMonth || s.joinedMonth <= month || getStudentPaymentForMonth(teacher, s.id, month))
     );
     let expected = 0;
     let collected = 0;
@@ -173,6 +173,7 @@
         expected += fee;
       }
     });
+    if (!groupFilter || groupFilter === 'all') (teacher.payments || []).forEach(p => { if (p.month === month && !teacher.students.some(s => s.id === p.studentId)) collected += Number(p.amount) || 0; });
     const extraCollected = (teacher && teacher.extraPayments || [])
       .filter(ep => ep.date && ep.date.slice(0, 7) === month)
       .reduce((sum, ep) => sum + (Number(ep.amount) || 0), 0);
@@ -261,7 +262,7 @@
   function generateReceiptSerial(teacher, dateYmd) {
     const cleanDate = (dateYmd || getLocalToday()).replace(/-/g, '').slice(2);
     const count = ((teacher && teacher.payments ? teacher.payments.length : 0) + (teacher && teacher.extraPayments ? teacher.extraPayments.length : 0)) + 1;
-    return `RCP-${cleanDate}-${String(count).padStart(3, '0')}`;
+    return `RCP-${cleanDate}-${String(count).padStart(3, '0')}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
   }
 
   /* Pure-math Code-128B SVG Barcode Encoder */

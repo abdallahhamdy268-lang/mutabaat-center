@@ -19,9 +19,9 @@
 
   async function ensureSdkLoaded() {
     if (root.firebase && root.firebase.auth && root.firebase.firestore) return;
-    await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
-    await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
-    await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js');
+    await loadScript('./lib/firebase-app-compat.js');
+    await loadScript('./lib/firebase-auth-compat.js');
+    await loadScript('./lib/firebase-firestore-compat.js');
   }
 
   async function ensureInitialized(config) {

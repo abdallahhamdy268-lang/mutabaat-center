@@ -952,6 +952,7 @@ bdi, .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
   .b-quick { grid-column: span 5; }
   .b-queue { grid-column: span 8; }
   .b-priv { grid-column: span 4; }
+  .bento-grid .half { grid-column: span 6; }
   .two-pane { grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr); gap: 18px; }
 }
 

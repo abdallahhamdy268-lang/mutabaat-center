@@ -102,7 +102,7 @@
 
   let state = loadState();
   const ui = {
-    locked: false,
+    locked: true,
     pinBuffer: '',
     pinError: '',
     tab: 'home',
@@ -157,14 +157,54 @@
     return ui.activeSessionGroupId;
   }
 
+  const KEYS = ['groups','students','attendance','payments','extraPayments','booklets','bookletPayments','exams','assistants','voided'];
+  const SCAL = ['name','shortName','subject','theme','customThemeColor','logoDataUrl','ownerPin','assistantCanSeeRevenue','templates'];
+  const body = r => JSON.stringify({ ...r, u: undefined });
+  const scal = t => JSON.stringify(SCAL.map(k => t[k]));
+  const snap = {};
+  function takeSnap(t) { snap[t.id] = { s: scal(t), r: {} }; KEYS.forEach(k => (t[k] || []).forEach(r => { snap[t.id].r[r.id] = body(r); })); }
+  Object.values(state.teachers).forEach(takeSnap);
+  function stamp(t) {
+    const old = snap[t.id], now = Date.now(), seen = {};
+    if (!old) return takeSnap(t);
+    t.deleted = t.deleted || {};
+    KEYS.forEach(k => (t[k] || []).forEach(r => { seen[r.id] = 1; if (old.r[r.id] !== body(r)) r.u = now; }));
+    Object.keys(old.r).forEach(id => { if (!seen[id]) t.deleted[id] = now; });
+    if (old.s !== scal(t)) t.su = now;
+    takeSnap(t);
+  }
+  function mergeTeacher(l, r) {
+    const m = { ...l, ...r };
+    if ((l.su || 0) > (r.su || 0)) SCAL.concat('su').forEach(k => { m[k] = l[k]; });
+    m.deleted = { ...(l.deleted || {}), ...(r.deleted || {}) };
+    m.absentNotified = { ...(l.absentNotified || {}), ...(r.absentNotified || {}) };
+    KEYS.forEach(k => {
+      const map = new Map((r[k] || []).map(x => [x.id, x]));
+      (l[k] || []).forEach(x => {
+        const y = map.get(x.id);
+        if (!y) return map.set(x.id, x);
+        const [a, b] = (x.u || 0) > (y.u || 0) ? [x, y] : [y, x];
+        map.set(x.id, k === 'exams' ? { ...a, scores: { ...b.scores, ...a.scores } } : a);
+      });
+      m[k] = [...map.values()].filter(x => !(m.deleted[x.id] >= (x.u || 0)));
+    });
+    return m;
+  }
+  const sig = t => KEYS.map(k => (t[k] || []).map(x => x.id + body(x)).sort().join()).join('|') + scal(t) + Object.keys(t.absentNotified || {}).length;
   function saveState(skipCloudPush) {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-    if (skipCloudPush) return;
     const t = getTeacher();
-    const wid = t.workspaceId || state.cloudWorkspaceId || t.id;
-    if (state.cloudConnected && Cloud && Cloud.isReady() && wid) {
-      Cloud.pushWorkspaceData(wid, t).catch(() => {});
-    }
+    if (!skipCloudPush) stamp(t);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { showToast('تعذر الحفظ على الجهاز!'); }
+    if (!skipCloudPush && state.cloudConnected && Cloud && Cloud.isReady()) Cloud.pushWorkspaceData(t.workspaceId || t.id, t).catch(() => showToast('لم تتم المزامنة'));
+  }
+  function listenCloud(tid, wid) {
+    Cloud.subscribeWorkspace(wid, rem => {
+      const m = mergeTeacher(state.teachers[tid], rem);
+      state.teachers[tid] = m; takeSnap(m);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      if (sig(m) !== sig(rem)) Cloud.pushWorkspaceData(wid, m).catch(() => {});
+      if (!/INPUT|TEXTAREA/.test(document.activeElement.tagName)) renderApp();
+    });
   }
 
   function isOwner() { return state.activeSession.role === 'owner'; }
@@ -291,14 +331,6 @@
             <button type="button" class="num-key" data-pnum="0">0</button>
             <button type="button" class="num-key fn" data-pfn="back">⌫</button>
           </div>
-          <div class="pin-hints">
-            <div class="pin-hint-title">أكواد الدخول التجريبية (يمكنك تغييرها من الإعدادات):</div>
-            <div class="pin-hint-pills">
-              <button type="button" class="pin-hint-pill" data-pquick="1111">أ/ عبدالله: 1111</button>
-              <button type="button" class="pin-hint-pill" data-pquick="2222">السكرتيرة: 2222</button>
-              <button type="button" class="pin-hint-pill" data-pquick="3333">زميل (عربي): 3333</button>
-            </div>
-          </div>
         </div>
       </div>
     `;
@@ -359,7 +391,7 @@
               <div class="brand-dot" style="overflow:hidden; padding:0;">${renderLogoMarkup(t)}</div>
               <div class="brand-text">
                 <h1>${E.escHtml(t.name)}</h1>
-                <span>${isOwner() ? E.escHtml(t.subject) : `السكرتير: ${E.escHtml(currentActorName())}`} • ${state.cloudConnected ? 'متزامن سحابياً 🟢' : 'جاهز للعمل'}</span>
+                <span>${isOwner() ? E.escHtml(t.subject) : `السكرتير: ${E.escHtml(currentActorName())}`} • ${!state.cloudConnected ? 'محفوظ على الجهاز' : (navigator.onLine && Cloud.isReady() ? 'متصل بالسحابة 🟢' : 'غير متصل — محفوظ على الجهاز 🟠')}</span>
               </div>
             </div>
 
@@ -692,7 +724,7 @@
       <div class="bento-grid">
         ${ui.homeView === 'card' ? `<section class="b-tile hero-tile b-hero">${heroHtml}</section>` : ''}
 
-        <section class="b-tile warm-tile b-ring" style="${ui.homeView === 'sheet' ? 'grid-column: span 6;' : ''}">
+        <section class="b-tile warm-tile b-ring ${ui.homeView === 'sheet' ? 'half' : ''}">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
             <div>
               <div style="font-size:13px; font-weight:800; color:#B45309;">تحصيل ${E.formatMonthAr(month)}</div>
@@ -710,7 +742,7 @@
           </div>
         </section>
 
-        <section class="b-tile b-quick" style="${ui.homeView === 'sheet' ? 'grid-column: span 6;' : ''}">
+        <section class="b-tile b-quick ${ui.homeView === 'sheet' ? 'half' : ''}">
           <div class="section-head">
             <h2 class="section-title">أدوات القاعة السريعة</h2>
             <span style="font-size:12px; font-weight:800; color:var(--success);">القارئ الخارجي جاهز •</span>
@@ -735,7 +767,7 @@
           </div>
           ${!isExtra && absents.length ? `
             <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:8px;">
-              ${absents.slice(0, 6).map(s => {
+              ${absents.map(s => {
                 const sent = !!(t.absentNotified && t.absentNotified[`${date}_${s.id}`]);
                 return `
                   <div class="item-row" style="padding:10px 12px;">
@@ -838,6 +870,7 @@
         openReceiptModal(ex, s, `مذكرة: ${bk.title}`);
         return;
       }
+      if (Number(bk.price) > 0 && !confirm(`تحصيل ${bk.price} ج.م من ${s.name} — ${bk.title}؟`)) return;
       const bp = { id: 'bp_' + Date.now(), serial: E.generateReceiptSerial(t, TODAY), studentId: s.id, bookletId: bk.id, amount: bk.price, paidAt: TODAY, recordedBy: currentActorName() };
       t.bookletPayments.push(bp);
       saveState(); E.playChime('success', state.muted); showToast(`تم تسجيل استلام ${bk.title} لـ ${s.name} ✓`); renderApp();
@@ -1050,8 +1083,10 @@
       const v = e.target.value.trim();
       activeExam.scores = activeExam.scores || {};
       if (v === '') delete activeExam.scores[sid];
-      else activeExam.scores[sid] = Number(v);
-      saveState(); showToast('تم حفظ الدرجة ✓'); renderApp();
+      else if (Number(v) >= 0 && Number(v) <= activeExam.maxScore) activeExam.scores[sid] = Number(v);
+      else { e.target.value = ''; return showToast(`الدرجة من 0 إلى ${activeExam.maxScore}`); }
+      saveState(); showToast('تم حفظ الدرجة ✓');
+      const wa = document.querySelector(`[data-ex-wa="${sid}"]`); wa.disabled = v === ''; wa.style.opacity = v === '' ? .45 : 1;
     }));
     document.querySelectorAll('[data-ex-wa]').forEach(b => b.addEventListener('click', () => {
       if (!activeExam) return;
@@ -1214,7 +1249,6 @@
       openConfirmModal(`حذف الطالب ${s.name}؟`, 'سيتم حذف الطالب وسجلاته نهائياً.', () => {
         t.students = t.students.filter(x => x.id !== sid);
         t.attendance = t.attendance.filter(a => a.studentId !== sid);
-        t.payments = t.payments.filter(p => p.studentId !== sid);
         ui.selectedStudentId = null;
         saveState(); showToast('تم الحذف'); renderApp();
       });
@@ -1224,6 +1258,8 @@
     document.querySelectorAll('[data-del-group]').forEach(b => b.addEventListener('click', () => {
       if (!isOwner()) return;
       const gid = b.getAttribute('data-del-group');
+      if (t.students.some(s => s.groupId === gid)) return showToast('انقل طلاب المجموعة أولاً');
+      if (!confirm('حذف المجموعة؟')) return;
       t.groups = t.groups.filter(g => g.id !== gid);
       saveState(); showToast('تم حذف المجموعة'); renderApp();
     }));
@@ -1240,6 +1276,7 @@
     const pq = (ui.paymentsSearch || '').trim().toLowerCase();
     const list = t.students.filter(s => {
       const paid = !!E.getStudentPaymentForMonth(t, s.id, m);
+      if (!paid && s.joinedMonth > m) return false;
       if (ui.paymentsFilter === 'paid' && !paid) return false;
       if (ui.paymentsFilter === 'unpaid' && paid) return false;
       if (!pq) return true;
@@ -1451,8 +1488,9 @@
               <div><div style="font-weight:800;">حفظ نسخة احتياطية كاملة (JSON)</div><div style="font-size:12px; color:var(--text-muted);">لأمان البيانات على جهازك</div></div>
               <span>←</span>
             </div>
+            <label class="settings-row"><div style="font-weight:800;">استرجاع نسخة احتياطية</div><input type="file" id="inRestore" accept=".json" /></label>
             <div class="settings-row" id="rowResetDemo" style="color:var(--danger);">
-              <div><div style="font-weight:800;">مسح البيانات التجريبية والبدء من الصفر</div><div style="font-size:12px; color:var(--text-muted);">يمسح الطلاب والحضور والامتحانات التجريبية ويُبقي إعداداتك</div></div>
+              <div><div style="font-weight:800;">مسح كل البيانات</div><div style="font-size:12px; color:var(--text-muted);">يمسح كل طلابك ومدفوعاتك الحقيقية</div></div>
               <span>←</span>
             </div>
           </div>
@@ -1480,8 +1518,17 @@
     document.getElementById('chkAsstRev')?.addEventListener('change', (e) => { t.assistantCanSeeRevenue = e.target.checked; saveState(); showToast('تم تحديث صلاحية السكرتير'); });
     document.getElementById('rowExportCsv')?.addEventListener('click', exportCsvReport);
     document.getElementById('rowExportJson')?.addEventListener('click', exportJsonBackup);
+    document.getElementById('inRestore')?.addEventListener('change', async e => {
+      try {
+        const d = JSON.parse(await e.target.files[0].text());
+        const n = d.teachers[t.id];
+        if (!n.students || !confirm('سيتم استبدال البيانات الحالية بالنسخة. متأكد؟')) return;
+        state.teachers[t.id] = { ...n, deleted: t.deleted };
+        saveState(); renderApp(); showToast('تم الاسترجاع ✓');
+      } catch (err) { showToast('ملف غير صالح'); }
+    });
     document.getElementById('rowResetDemo')?.addEventListener('click', () => {
-      openConfirmModal('مسح البيانات التجريبية والبدء من الصفر؟', 'سيتم مسح جميع الطلاب والمجموعات والحضور والإيصالات والامتحانات الحالية في حسابك فقط، والاحتفاظ باسمك ورمز PIN وإعدادات Firebase.', () => {
+      openConfirmModal('⚠️ مسح كل بياناتك الحقيقية؟', 'سيتم مسح جميع الطلاب والمجموعات والحضور والإيصالات والامتحانات الحالية في حسابك فقط، والاحتفاظ باسمك ورمز PIN وإعدادات Firebase.', () => {
         t.students = [];
         t.groups = [];
         t.attendance = [];
@@ -1570,6 +1617,8 @@
     const t = getTeacher();
     const ex = E.getStudentPaymentForMonth(t, studentId, month);
     if (ex) return ex;
+    const who = t.students.find(x => x.id === studentId);
+    if (!confirm(`تحصيل ${amount} ج.م من ${who.name}\nاشتراك ${E.formatMonthAr(month)}؟`)) return null;
     const pay = {
       id: 'pay_' + Date.now(), serial: E.generateReceiptSerial(t, TODAY),
       studentId, month, amount: Number(amount) || 0,
@@ -1647,6 +1696,7 @@
   }
 
   function openReceiptModal(pay, s, periodLabel) {
+    if (!pay) return;
     const t = getTeacher();
     const g = E.getGroupById(t, s.groupId);
     const rObj = {
@@ -1678,6 +1728,16 @@
         <button type="button" class="btn btn-outline btn-sm" id="btnRec80">${ICONS.printer}<span>حراري 80mm</span></button>
       </div>
     `);
+    if (isOwner()) {
+      document.getElementById('modalBody').insertAdjacentHTML('beforeend', '<button type="button" class="btn btn-danger-outline btn-sm" id="btnVoid" style="width:100%;margin-top:8px">إلغاء الإيصال</button>');
+      document.getElementById('btnVoid').addEventListener('click', () => {
+        if (!confirm('إلغاء هذا الإيصال؟')) return;
+        const c = getTeacher();
+        ['payments','extraPayments','bookletPayments'].forEach(k => { c[k] = c[k].filter(x => x.id !== pay.id); });
+        (c.voided = c.voided || []).push({ ...pay, id: 'void_' + pay.id, voidedBy: currentActorName(), voidedAt: E.getLocalToday() });
+        saveState(); closeModal(); renderApp();
+      });
+    }
     document.getElementById('btnRecWa').addEventListener('click', () => {
       openWA(s.parentPhone, E.renderTemplate(t.templates.receipt, { serial: rObj.serial, teacher: rObj.teacherName, student: rObj.studentName, code: rObj.studentCode, period: rObj.periodLabel, amount: rObj.amount, date: rObj.paidAtLabel }));
     });
@@ -2193,23 +2253,8 @@
         await Cloud.initAndSignIn(cfg, email, pass);
         state.cloudConnected = true;
         const remote = await Cloud.fetchWorkspaceData(wid);
-        const remoteHasData = remote && ((remote.groups && remote.groups.length > 0) || (remote.students && remote.students.length > 0));
-        const localHasData = (t.groups && t.groups.length > 0) || (t.students && t.students.length > 0);
-        if (remoteHasData && !localHasData) {
-          state.teachers[t.id] = { ...t, ...remote };
-        } else if (!remoteHasData && localHasData) {
-          await Cloud.pushWorkspaceData(wid, t);
-        } else if (remoteHasData && localHasData) {
-          if ((remote.updatedAt || 0) >= (t.updatedAt || 0)) state.teachers[t.id] = { ...t, ...remote };
-          else await Cloud.pushWorkspaceData(wid, t);
-        }
-        Cloud.subscribeWorkspace(wid, (rem) => {
-          if (rem && (Array.isArray(rem.groups) || Array.isArray(rem.students))) {
-            state.teachers[t.id] = { ...getTeacher(), ...rem };
-            saveState(true);
-            renderApp();
-          }
-        });
+        if (!remote) await Cloud.pushWorkspaceData(wid, t);
+        listenCloud(t.id, wid);
         saveState(true); closeModal(); showToast('تم تفعيل المزامنة السحابية بأمان 🟢'); renderApp();
       } catch (err) {
         errBox.className = 'phone-alert error';
@@ -2253,7 +2298,12 @@
     showToast('تم حفظ النسخة الاحتياطية ✓');
   }
 
-  function downloadBlob(content, filename, mime) {
+  async function downloadBlob(content, filename, mime) {
+    const P = window.Capacitor?.Plugins;
+    if (P?.Filesystem && P?.Share) {
+      const f = await P.Filesystem.writeFile({ path: filename, data: content, directory: 'CACHE', encoding: 'utf8' });
+      return P.Share.share({ title: filename, files: [f.uri] }).catch(() => {});
+    }
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
@@ -2421,6 +2471,8 @@
 
   renderApp();
 
+  window.addEventListener('online', () => { if (state.cloudConnected && !Cloud.isReady()) location.reload(); else renderApp(); });
+  window.addEventListener('offline', () => renderApp());
   // Auto-reconnect Firebase silently if already signed in on this device
   if (state.cloudConnected && Cloud && typeof Cloud.restoreSession === 'function') {
     (async () => {
@@ -2430,15 +2482,12 @@
         if (user) {
           const t = getTeacher();
           const wid = t.workspaceId || state.cloudWorkspaceId || t.id;
-          Cloud.subscribeWorkspace(wid, (rem) => {
-            if (rem && (Array.isArray(rem.groups) || Array.isArray(rem.students))) {
-              state.teachers[t.id] = { ...getTeacher(), ...rem };
-              saveState(true);
-              renderApp();
-            }
-          });
+          listenCloud(t.id, wid);
         }
       } catch (e) {}
     })();
   }
 })();
+
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-ex-score]')) { const a = [...document.querySelectorAll('[data-ex-score]')]; a[a.indexOf(e.target) + 1]?.focus(); } });
+document.addEventListener('input', e => { const el = e.target; if (/tel|numeric|decimal/.test(el.inputMode) && /[٠-٩]/.test(el.value)) el.value = el.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }, true);
