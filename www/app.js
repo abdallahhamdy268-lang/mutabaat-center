@@ -7,7 +7,7 @@
   'use strict';
   const E = window.DarsEngine;
   const Cloud = window.DarsFirebaseSync;
-  const STORAGE_KEY = 'mutabaat_center_bento_v5';
+  const STORAGE_KEY = 'mutabaat_center_bento_v6';
   const TODAY = E.getLocalToday();
   const THIS_MONTH = E.getLocalMonth();
 
@@ -36,7 +36,6 @@
   }
 
   function buildInitialData() {
-    const prevM = prevMonthOf(THIS_MONTH);
     return {
       mode: 'light',
       muted: false,
@@ -54,44 +53,16 @@
           theme: 'navy',
           ownerPin: '1111',
           assistantCanSeeRevenue: false,
-          assistants: [
-            { id: 'asst_1', name: 'أ/ سارة (السكرتيرة)', email: 'sara@center.app', pin: '2222', active: true }
-          ],
-          groups: [
-            { id: 'g1', name: 'أولى ثانوي — سبت وثلاثاء 3م', grade: 'أولى ثانوي', monthlyFee: 200 },
-            { id: 'g2', name: 'تانية ثانوي — أحد وأربعاء 5م', grade: 'تانية ثانوي', monthlyFee: 220 }
-          ],
-          students: [
-            { id: 's1', code: '101', name: 'يوسف أحمد محمود', phone: '01011223344', parentPhone: '01099887766', parentVerified: true, groupId: 'g1', joinedMonth: prevM, note: '' },
-            { id: 's2', code: '102', name: 'مريم طارق حسن', phone: '01122334455', parentPhone: '01155667788', parentVerified: false, groupId: 'g1', joinedMonth: prevM, note: 'متابعة واجب المنطق' },
-            { id: 's3', code: '103', name: 'عمر خالد السيد', phone: '01233445566', parentPhone: '01277889900', parentVerified: true, groupId: 'g1', joinedMonth: THIS_MONTH, note: '' },
-            { id: 's4', code: '104', name: 'سلمى إبراهيم نبيل', phone: '01044556677', parentPhone: '01088776655', parentVerified: true, groupId: 'g2', joinedMonth: prevM, note: '' },
-            { id: 's5', code: '105', name: 'مصطفى أشرف كمال', phone: '01555667788', parentPhone: '01599001122', parentVerified: false, groupId: 'g2', joinedMonth: THIS_MONTH, note: '' }
-          ],
-          attendance: [
-            { id: 'att_1', studentId: 's1', date: TODAY, status: 'present', sessionGroupId: 'g1', isMakeup: false, gradeScore: '18', gradeMax: '20', recordedBy: 'أ/ سارة (السكرتيرة)' },
-            { id: 'att_2', studentId: 's3', date: TODAY, status: 'present', sessionGroupId: 'g1', isMakeup: false, gradeScore: '20', gradeMax: '20', recordedBy: 'أ/ سارة (السكرتيرة)' }
-          ],
-          payments: [
-            { id: 'pay_0', serial: 'RCP-2611-001', studentId: 's1', month: prevM, amount: 200, paidAt: prevM + '-05', recordedBy: 'أ/ سارة (السكرتيرة)' },
-            { id: 'pay_1', serial: 'RCP-2612-001', studentId: 's1', month: THIS_MONTH, amount: 200, paidAt: TODAY, recordedBy: 'أ/ سارة (السكرتيرة)' },
-            { id: 'pay_2', serial: 'RCP-2612-002', studentId: 's3', month: THIS_MONTH, amount: 200, paidAt: TODAY, recordedBy: 'أ/ سارة (السكرتيرة)' },
-            { id: 'pay_3', serial: 'RCP-2611-002', studentId: 's4', month: prevM, amount: 220, paidAt: prevM + '-07', recordedBy: 'أ/ عبدالله حمدي (الاستشاري)' },
-            { id: 'pay_4', serial: 'RCP-2612-003', studentId: 's4', month: THIS_MONTH, amount: 220, paidAt: TODAY, recordedBy: 'أ/ عبدالله حمدي (الاستشاري)' }
-          ],
+          assistants: [],
+          groups: [],
+          students: [],
+          attendance: [],
+          payments: [],
           extraPayments: [],
-          booklets: [
-            { id: 'bk_1', title: 'مذكرة الفصل الأول (شرح)', price: 50, grade: 'أولى ثانوي' },
-            { id: 'bk_2', title: 'مذكرة المراجعة النهائية', price: 40, grade: 'تانية ثانوي' }
-          ],
-          bookletPayments: [
-            { id: 'bp_1', serial: 'RCP-BK-001', studentId: 's1', bookletId: 'bk_1', amount: 50, paidAt: TODAY, recordedBy: 'أ/ سارة (السكرتيرة)' }
-          ],
+          booklets: [],
+          bookletPayments: [],
           absentNotified: {},
-          exams: [
-            { id: 'ex_1', title: 'امتحان الوحدة الأولى (شامل)', date: prevM + '-20', groupId: 'all', maxScore: 50, scores: { s1: 44, s2: 39, s3: 46, s4: 48 } },
-            { id: 'ex_2', title: 'امتحان نصف الشهر الثاني', date: TODAY, groupId: 'all', maxScore: 50, scores: { s1: 47, s3: 49, s4: 46 } }
-          ],
+          exams: [],
           templates: {
             present: 'ولي أمر الطالب/ {student} المحترم،\nنحيطكم علماً بحضور {student} حصة {subject} اليوم ({date}) مع {teacher}.{makeup}{grade}\nحالة الاشتراك: {payment}.',
             absent: 'ولي أمر الطالب/ {student} المحترم،\nنحيطكم علماً بتغيّب {student} عن حصة {subject} اليوم ({date}) مع {teacher}.\nنرجو التواصل للاطمئنان أو حجز حصة تعويض.',
@@ -102,33 +73,22 @@
         t_colleague: {
           id: 't_colleague',
           workspaceId: 'colleague_arabic',
-          name: 'أ/ محمد سمير (زميل)',
-          shortName: 'م',
-          subject: 'اللغة العربية',
+          name: 'حساب المدرس الزميل',
+          shortName: 'ز',
+          subject: 'المادة الدراسية',
           theme: 'emerald',
           ownerPin: '3333',
           assistantCanSeeRevenue: false,
           assistants: [],
-          groups: [
-            { id: 'cg1', name: 'تالتة ثانوي — سبت وثلاثاء 6م', grade: 'تالتة ثانوي', monthlyFee: 250 }
-          ],
-          students: [
-            { id: 'cs1', code: '201', name: 'نور الدين وائل', phone: '01033334444', parentPhone: '01033335555', parentVerified: true, groupId: 'cg1', joinedMonth: THIS_MONTH, note: '' },
-            { id: 'cs2', code: '202', name: 'هاجر محمد عادل', phone: '01144445555', parentPhone: '01144446666', parentVerified: true, groupId: 'cg1', joinedMonth: prevM, note: '' }
-          ],
-          attendance: [
-            { id: 'catt_1', studentId: 'cs1', date: TODAY, status: 'present', sessionGroupId: 'cg1', isMakeup: false, gradeScore: '', gradeMax: '20', recordedBy: 'أ/ محمد سمير (زميل)' }
-          ],
-          payments: [
-            { id: 'cpay_1', serial: 'RCP-2612-001', studentId: 'cs1', month: THIS_MONTH, amount: 250, paidAt: TODAY, recordedBy: 'أ/ محمد سمير (زميل)' }
-          ],
+          groups: [],
+          students: [],
+          attendance: [],
+          payments: [],
           extraPayments: [],
-          booklets: [{ id: 'cbk_1', title: 'مذكرة النحو والبلاغة', price: 60, grade: 'تالتة ثانوي' }],
+          booklets: [],
           bookletPayments: [],
           absentNotified: {},
-          exams: [
-            { id: 'cex_1', title: 'امتحان النحو الشامل (كل أسبوعين)', date: TODAY, groupId: 'cg1', maxScore: 60, scores: { cs1: 55, cs2: 52 } }
-          ],
+          exams: [],
           templates: {
             present: 'ولي أمر الطالب/ {student} المحترم،\nحضر {student} حصة {subject} اليوم ({date}) مع {teacher}.{makeup}{grade}\nالاشتراك: {payment}.',
             absent: 'ولي أمر الطالب/ {student} المحترم،\nتغيّب {student} عن حصة {subject} اليوم ({date}) مع {teacher}.',
@@ -191,7 +151,7 @@
   function ensureActiveSessionGroup(t) {
     if (ui.activeSessionGroupId === 'extra') return 'extra';
     if (ui.activeSessionGroupId && t.groups.some(g => g.id === ui.activeSessionGroupId)) return ui.activeSessionGroupId;
-    ui.activeSessionGroupId = t.groups[0] ? t.groups[0].id : 'extra';
+    ui.activeSessionGroupId = t.groups[0] ? t.groups[0].id : '';
     return ui.activeSessionGroupId;
   }
 
@@ -577,9 +537,9 @@
             <input type="text" id="inRushFilter" class="rush-filter" value="${E.escHtml(ui.rushFilter)}" placeholder="بحث سريع بالاسم أو الكود داخل الكشف..." />
           </div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <select id="selActiveBooklet" class="input" style="width:auto; min-height:38px; padding:4px 10px; font-size:13px;">
-              ${t.booklets.map(b => `<option value="${b.id}" ${activeBooklet && activeBooklet.id === b.id ? 'selected' : ''}>المذكرة: ${E.escHtml(b.title)} (${b.price} ج.م)</option>`).join('') || '<option value="">لا توجد مذكرات</option>'}
-            </select>
+            ${t.booklets.length > 0 ? `<select id="selActiveBooklet" class="input" style="width:auto; min-height:38px; padding:4px 10px; font-size:13px;">
+              ${t.booklets.map(b => `<option value="${b.id}" ${activeBooklet && activeBooklet.id === b.id ? 'selected' : ''}>المذكرة: ${E.escHtml(b.title)}${Number(b.price) > 0 ? ` (${b.price} ج.م)` : ' (مجاني)'}</option>`).join('')}
+            </select>` : ''}
             ${isOwner() ? `<button type="button" class="btn btn-outline btn-sm" id="btnAddBooklet">${ICONS.plus}<span>مذكرة</span></button>` : ''}
             <button type="button" class="btn btn-primary btn-sm" id="btnRushAddStu">${ICONS.plus}<span>طالب جديد</span></button>
           </div>
@@ -593,7 +553,7 @@
                 <th>هاتف ولي الأمر</th>
                 <th>الحضور اليوم</th>
                 <th>اشتراك ${E.formatMonthAr(month).split(' ')[0]}</th>
-                <th>المذكرة${activeBooklet ? ` (${activeBooklet.price} ج.م)` : ''}</th>
+                <th>المذكرة${activeBooklet && Number(activeBooklet.price) > 0 ? ` (${activeBooklet.price} ج.م)` : ''}</th>
                 <th>آخر امتحان</th>
                 <th>واتساب</th>
               </tr>
@@ -629,7 +589,7 @@
                     <td>
                       ${activeBooklet ? `
                         <button type="button" class="rush-pill-btn ${bkPay ? 'booklet-done' : ''}" data-rush-bk="${s.id}">
-                          ${bkPay ? '✓ استلم' : `دفع ${activeBooklet.price}`}
+                          ${bkPay ? '✓ استلم' : (Number(activeBooklet.price) > 0 ? `دفع ${activeBooklet.price}` : 'تسليم')}
                         </button>
                       ` : '<span style="font-size:12px; color:var(--text-muted);">—</span>'}
                     </td>
@@ -639,7 +599,13 @@
                     </td>
                   </tr>
                 `;
-              }).join('') || `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--text-muted);">لا يوجد طلاب مطابقون في هذه المجموعة.</td></tr>`}
+              }).join('') || `${t.groups.length === 0 ? `
+                <tr><td colspan="7" style="text-align:center; padding:26px 14px;">
+                  <div style="font-size:16px; font-weight:900; margin-bottom:6px;">النظام جاهز وفارغ تماماً ✨</div>
+                  <div style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">ابدأ بإضافة أول مجموعة بالاسم والموعد والاشتراك الذي تحدده، ثم أضف طلابك.</div>
+                  <button type="button" class="btn btn-primary" id="btnEmptyAddGroup">+ إضافة أول مجموعة الآن</button>
+                </td></tr>
+              ` : `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--text-muted);">لا يوجد طلاب في هذه المجموعة بعد — اضغط <strong>«+ طالب جديد»</strong> للبدء.</td></tr>`}`}
             </tbody>
           </table>
         </div>
@@ -780,6 +746,7 @@
       ui.homeView = b.getAttribute('data-hview'); renderApp();
     }));
     document.getElementById('btnRushAddStu')?.addEventListener('click', () => openStudentFormModal(null));
+    document.getElementById('btnEmptyAddGroup')?.addEventListener('click', () => openGroupFormModal(null));
     document.getElementById('btnAddBooklet')?.addEventListener('click', openBookletFormModal);
     document.getElementById('selActiveBooklet')?.addEventListener('change', (e) => { ui.activeBookletId = e.target.value; renderApp(); });
     const rfInp = document.getElementById('inRushFilter');
@@ -1306,8 +1273,16 @@
             <div class="field">
               <label>لون الهوية</label>
               <div class="chips-row">
-                ${[{ id: 'navy', l: 'كحلي وذهبي' }, { id: 'emerald', l: 'زمردي' }, { id: 'plum', l: 'أرجواني' }, { id: 'slate', l: 'رمادي' }].map(th => `
-                  <button type="button" class="chip ${t.theme === th.id ? 'active' : ''}" data-set-theme="${th.id}">${th.l}</button>
+                ${[
+                  { id: 'navy', l: 'كحلي وذهبي', c: '#141B2D' },
+                  { id: 'emerald', l: 'زمردي', c: '#0B4635' },
+                  { id: 'plum', l: 'أرجواني عنابي', c: '#4E1632' },
+                  { id: 'teal', l: 'بترولي', c: '#0D4A56' },
+                  { id: 'slate', l: 'أزرق رمادي', c: '#1E293B' }
+                ].map(th => `
+                  <button type="button" class="chip ${t.theme === th.id ? 'active' : ''}" data-set-theme="${th.id}" style="display:inline-flex; align-items:center; gap:6px;">
+                    <span class="theme-dot" style="background:${th.c};"></span><span>${th.l}</span>
+                  </button>
                 `).join('')}
               </div>
             </div>
@@ -1735,14 +1710,14 @@
       <form id="grpForm" style="display:flex; flex-direction:column; gap:10px;">
         <div class="field"><label>اسم المجموعة ومواعيدها *</label><input id="fGN" class="input" required value="${E.escHtml(ed ? ed.name : '')}" /></div>
         <div class="field"><label>الصف</label><input id="fGG" class="input" value="${E.escHtml(ed ? ed.grade : '')}" /></div>
-        <div class="field"><label>الاشتراك الشهري (ج.م) ${!isOwner() && ed ? '(يُعدّله المدرس فقط)' : '*'}</label><input id="fGF" type="number" class="input" required value="${ed ? ed.monthlyFee : 200}" ${!isOwner() && ed ? 'readonly style="opacity:0.65;"' : ''} /></div>
+        <div class="field"><label>الاشتراك الشهري (ج.م) ${!isOwner() && ed ? '(يُعدّله المدرس فقط)' : '*'}</label><input id="fGF" type="number" class="input" required value="${ed ? ed.monthlyFee : ''}" placeholder="أدخل قيمة الاشتراك (أو 0)" min="0" ${!isOwner() && ed ? 'readonly style="opacity:0.65;"' : ''} /></div>
         <button type="submit" class="btn btn-primary" style="width:100%;">حفظ</button>
       </form>
     `);
     document.getElementById('grpForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const obj = { name: document.getElementById('fGN').value.trim(), grade: document.getElementById('fGG').value.trim(), monthlyFee: Number(document.getElementById('fGF').value) || 0 };
-      if (ed) Object.assign(ed, obj); else t.groups.push({ id: 'grp_' + Date.now(), ...obj });
+      if (ed) Object.assign(ed, obj); else { const ng = { id: 'grp_' + Date.now(), ...obj }; t.groups.push(ng); ui.activeSessionGroupId = ng.id; }
       saveState(); closeModal(); showToast('تم الحفظ ✓'); renderApp();
     });
   }
@@ -1878,8 +1853,8 @@
       <form id="bkForm" style="display:flex; flex-direction:column; gap:10px;">
         <div class="field"><label>اسم المذكرة *</label><input id="fBkT" class="input" required placeholder="مثال: مذكرة الفصل الثاني (شرح)" /></div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-          <div class="field"><label>السعر (ج.م) *</label><input id="fBkP" type="number" class="input" required value="50" min="0" /></div>
-          <div class="field"><label>الصف الدراسي</label><input id="fBkG" class="input" placeholder="أولى ثانوي" /></div>
+          <div class="field"><label>السعر (اختياري — اتركه فارغاً لو مجاني)</label><input id="fBkP" type="number" class="input" value="" min="0" placeholder="0 (اختياري)" /></div>
+          <div class="field"><label>الصف الدراسي (اختياري)</label><input id="fBkG" class="input" placeholder="مثال: أولى ثانوي" /></div>
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%;">إضافة المذكرة</button>
       </form>
