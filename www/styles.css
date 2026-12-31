@@ -121,6 +121,71 @@ html[data-mode="dark"], body[data-mode="dark"] {
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
 }
 
+
+html[data-mode="dark"][data-theme="navy"], body[data-mode="dark"][data-theme="navy"] {
+  --bg: #080D18;
+  --surface: #11192B;
+  --surface-2: #1B2742;
+  --hero-bg: #233E73;
+  --hero-bg-2: #315496;
+  --accent: #E8BC52;
+  --accent-soft: rgba(232, 188, 82, 0.22);
+  --border-accent: rgba(232, 188, 82, 0.48);
+}
+
+html[data-theme="navy"] .top-shell {
+  border-top: 4px solid var(--accent);
+}
+html[data-theme="navy"] .btn-primary,
+html[data-theme="navy"] .chip.active,
+html[data-theme="navy"] .session-pill.active,
+html[data-theme="navy"] .dnav-btn.active {
+  border: 1.5px solid var(--accent);
+}
+.group-report-wrap {
+  overflow-x: auto;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+}
+.group-report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: right;
+}
+.group-report-table th, .group-report-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.group-report-table th {
+  font-weight: 900;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  font-size: 12px;
+}
+.group-report-table tr:last-child td { border-bottom: none; }
+.group-report-table tfoot td {
+  font-weight: 900;
+  background: var(--accent-soft);
+}
+.quick-fee-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  border: 1px solid var(--border-accent, var(--border));
+  cursor: pointer;
+  margin-inline-start: 6px;
+}
+
 html[data-mode="dark"][data-theme="emerald"], body[data-mode="dark"][data-theme="emerald"] {
   --bg: #051A13;
   --surface: #0C2B21;

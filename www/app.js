@@ -123,6 +123,8 @@
     selectedStudentId: null,
     paymentsMonth: THIS_MONTH,
     paymentsFilter: 'all',
+    paymentsSearch: '',
+    examsSearch: '',
     selectedExamId: null,
     activeQrScanner: null
   };
@@ -167,6 +169,36 @@
 
   function isOwner() { return state.activeSession.role === 'owner'; }
   function currentActorName() { return isOwner() ? getTeacher().name : (state.activeSession.assistantName || 'مساعد'); }
+
+  function renderLogoMarkup(t) {
+    const src = (t && t.logoDataUrl) ? t.logoDataUrl : './icon-512.png';
+    return `<img src="${src}" alt="شعار" style="width:100%; height:100%; object-fit:cover; border-radius:inherit; display:block;" />`;
+  }
+
+  function compressLogoFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('تعذّر قراءة الصورة'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('ملف الصورة غير صالح'));
+        img.onload = () => {
+          const size = 180;
+          const cv = document.createElement('canvas');
+          cv.width = size; cv.height = size;
+          const ctx = cv.getContext('2d');
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.clearRect(0, 0, size, size);
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          resolve(cv.toDataURL('image/png'));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
 
   function showToast(msg) {
     const el = document.getElementById('toast');
@@ -248,7 +280,7 @@
     document.getElementById('rootMount').innerHTML = `
       <div class="login-gate">
         <div class="login-card">
-          <div class="login-logo">${E.escHtml(t.shortName || 'م')}</div>
+          <div class="login-logo" style="overflow:hidden; padding:0;">${renderLogoMarkup(t)}</div>
           <h1 class="login-title">متابعة السنتر</h1>
           <p class="login-sub">أدخل رمز PIN الخاص بك للدخول إلى مساحة عملك</p>
           <div class="pin-dots">${dots}</div>
@@ -324,7 +356,7 @@
         <header class="top-shell">
           <div class="top-row">
             <div class="brand-pill">
-              <div class="brand-dot">${E.escHtml(t.shortName || 'م')}</div>
+              <div class="brand-dot" style="overflow:hidden; padding:0;">${renderLogoMarkup(t)}</div>
               <div class="brand-text">
                 <h1>${E.escHtml(t.name)}</h1>
                 <span>${isOwner() ? E.escHtml(t.subject) : `السكرتير: ${E.escHtml(currentActorName())}`} • ${state.cloudConnected ? 'متزامن سحابياً 🟢' : 'جاهز للعمل'}</span>
@@ -572,7 +604,10 @@
                   <tr>
                     <td>
                       <button type="button" data-open-card="${s.id}" style="background:none; border:none; padding:0; text-align:right; cursor:pointer; color:var(--text);">
-                        <div style="font-weight:900; font-size:14px;"><span class="code-tag" style="margin-inline-end:6px;"><bdi>#${E.escHtml(s.code)}</bdi></span>${E.escHtml(s.name)}</div>
+                        <div style="font-weight:900; font-size:14px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
+                          <span class="code-tag"><bdi>#${E.escHtml(s.code)}</bdi></span>
+                          <span>${E.escHtml(s.name)}</span>
+                        </div>
                       </button>
                     </td>
                     <td style="font-size:13px; color:var(--text-muted); white-space:nowrap;">
@@ -584,9 +619,12 @@
                       </button>
                     </td>
                     <td>
-                      <button type="button" class="rush-pill-btn ${paidAll ? 'done' : 'late'}" data-rush-pay="${s.id}">
-                        ${paidAll ? '✓ خالص' : (unpaid.length > 1 ? `متأخر (${unpaid.length})` : (unpaid[0].fee === 0 ? 'إعفاء (تأكيد)' : `دفع ${unpaid[0].fee}`))}
-                      </button>
+                      <div style="display:flex; align-items:center; gap:4px;">
+                        <button type="button" class="rush-pill-btn ${paidAll ? 'done' : 'late'}" data-rush-pay="${s.id}" style="flex:1;">
+                          ${paidAll ? '✓ خالص' : (unpaid.length > 1 ? `متأخر (${unpaid.length})` : (unpaid[0].fee === 0 ? 'إعفاء (تأكيد)' : `دفع ${unpaid[0].fee}`))}
+                        </button>
+                        ${isOwner() ? `<button type="button" class="quick-fee-tag" data-quick-fee="${s.id}" title="تعديل سعر الاشتراك الخاص لهذا الطالب">✎</button>` : ''}
+                      </div>
                     </td>
                     <td>
                       ${activeBooklet ? `
@@ -805,6 +843,10 @@
       saveState(); E.playChime('success', state.muted); showToast(`تم تسجيل استلام ${bk.title} لـ ${s.name} ✓`); renderApp();
     }));
     document.querySelectorAll('[data-rush-wa]').forEach(b => b.addEventListener('click', () => sendPresentWA(b.getAttribute('data-rush-wa'))));
+    document.querySelectorAll('[data-quick-fee]').forEach(b => b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openQuickFeeModal(b.getAttribute('data-quick-fee'));
+    }));
 
     document.querySelectorAll('[data-sessgrp]').forEach(b => b.addEventListener('click', () => {
       ui.activeSessionGroupId = b.getAttribute('data-sessgrp');
@@ -900,8 +942,14 @@
     const activeExam = (ui.selectedExamId && t.exams.find(e => e.id === ui.selectedExamId)) || exams[0] || null;
     if (activeExam) ui.selectedExamId = activeExam.id;
     const stats = activeExam ? E.getExamStats(t, activeExam.id) : null;
+    const exf = (ui.examsSearch || '').trim().toLowerCase();
     const targetStudents = activeExam
-      ? t.students.filter(s => !activeExam.groupId || activeExam.groupId === 'all' || s.groupId === activeExam.groupId)
+      ? t.students.filter(s => {
+          const inGrp = !activeExam.groupId || activeExam.groupId === 'all' || s.groupId === activeExam.groupId;
+          if (!inGrp) return false;
+          if (!exf) return true;
+          return (s.name || '').toLowerCase().includes(exf) || (s.code || '').toLowerCase().includes(exf) || (s.parentPhone || '').includes(exf) || (s.phone || '').includes(exf);
+        })
       : [];
 
     return `
@@ -954,6 +1002,7 @@
               </div>
             ` : ''}
 
+            <input type="text" id="inExamsSearch" class="input" value="${E.escHtml(ui.examsSearch)}" placeholder="بحث سريع بالاسم أو الكود أو رقم التليفون..." style="margin-bottom:10px; min-height:40px;" />
             <div class="list-stack">
               ${targetStudents.map(s => {
                 const sc = activeExam.scores && activeExam.scores[s.id] != null ? activeExam.scores[s.id] : '';
@@ -985,6 +1034,13 @@
     const t = getTeacher();
     const activeExam = t.exams.find(e => e.id === ui.selectedExamId);
     document.getElementById('btnCreateExam')?.addEventListener('click', openExamFormModal);
+    document.getElementById('inExamsSearch')?.addEventListener('input', (e) => {
+      const pos = e.target.selectionStart;
+      ui.examsSearch = e.target.value;
+      renderApp();
+      const el = document.getElementById('inExamsSearch');
+      if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+    });
     document.querySelectorAll('[data-sel-exam]').forEach(r => r.addEventListener('click', () => {
       ui.selectedExamId = r.getAttribute('data-sel-exam'); renderApp();
     }));
@@ -1181,12 +1237,28 @@
     const canSeeRev = isOwner() || t.assistantCanSeeRevenue;
     const m = ui.paymentsMonth;
     const ms = E.computeMonthlySummary(t, m, 'all');
+    const pq = (ui.paymentsSearch || '').trim().toLowerCase();
     const list = t.students.filter(s => {
       const paid = !!E.getStudentPaymentForMonth(t, s.id, m);
-      if (ui.paymentsFilter === 'paid') return paid;
-      if (ui.paymentsFilter === 'unpaid') return !paid;
-      return true;
+      if (ui.paymentsFilter === 'paid' && !paid) return false;
+      if (ui.paymentsFilter === 'unpaid' && paid) return false;
+      if (!pq) return true;
+      return (s.name || '').toLowerCase().includes(pq) || (s.code || '').toLowerCase().includes(pq) || (s.parentPhone || '').includes(pq) || (s.phone || '').includes(pq);
     });
+    const groupRows = t.groups.map(g => {
+      const gStus = t.students.filter(s => s.groupId === g.id);
+      const gIds = new Set(gStus.map(s => s.id));
+      const gPays = t.payments.filter(p => p.month === m && gIds.has(p.studentId));
+      const paidIds = new Set(gPays.map(p => p.studentId));
+      const subTotal = gPays.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+      const bkTotal = (t.bookletPayments || [])
+        .filter(bp => gIds.has(bp.studentId) && (bp.paidAt || '').startsWith(m))
+        .reduce((acc, bp) => acc + (Number(bp.amount) || 0), 0);
+      return { name: g.name, count: gStus.length, paid: paidIds.size, unpaid: Math.max(0, gStus.length - paidIds.size), subTotal, bkTotal, total: subTotal + bkTotal };
+    });
+    const grandSub = groupRows.reduce((a, r) => a + r.subTotal, 0);
+    const grandBk = groupRows.reduce((a, r) => a + r.bkTotal, 0);
+    const grandAll = grandSub + grandBk;
 
     return `
       <section class="b-tile" style="margin-bottom:14px;">
@@ -1199,10 +1271,49 @@
           </div>
           <input type="month" id="inputPayMonth" class="input" value="${E.escHtml(m)}" style="width:auto; min-height:42px; padding:6px 12px;" />
         </div>
-        <div class="chips-row" style="margin-bottom:12px;">
-          <button type="button" class="chip ${ui.paymentsFilter === 'all' ? 'active' : ''}" data-pfilt="all">الكل (${ms.totalStudents})</button>
-          <button type="button" class="chip ${ui.paymentsFilter === 'paid' ? 'active' : ''}" data-pfilt="paid">دفع (${ms.paidCount})</button>
-          <button type="button" class="chip ${ui.paymentsFilter === 'unpaid' ? 'active' : ''}" data-pfilt="unpaid">متأخر (${ms.unpaidCount})</button>
+        ${groupRows.length ? `
+          <div class="group-report-wrap">
+            <table class="group-report-table">
+              <thead>
+                <tr>
+                  <th>المجموعة</th>
+                  <th>الطلاب</th>
+                  <th>دفع</th>
+                  <th>متأخر</th>
+                  ${canSeeRev ? '<th>الاشتراكات</th><th>المذكرات</th><th>الإجمالي</th>' : ''}
+                </tr>
+              </thead>
+              <tbody>
+                ${groupRows.map(r => `
+                  <tr>
+                    <td style="font-weight:800;">${E.escHtml(r.name)}</td>
+                    <td>${r.count}</td>
+                    <td style="color:var(--success); font-weight:800;">${r.paid}</td>
+                    <td style="color:${r.unpaid ? 'var(--danger)' : 'var(--text-muted)'}; font-weight:800;">${r.unpaid}</td>
+                    ${canSeeRev ? `<td>${r.subTotal} ج.م</td><td>${r.bkTotal} ج.م</td><td style="font-weight:900;">${r.total} ج.م</td>` : ''}
+                  </tr>
+                `).join('')}
+              </tbody>
+              ${canSeeRev ? `
+                <tfoot>
+                  <tr>
+                    <td colspan="4">إجمالي شهر ${E.formatMonthAr(m)}</td>
+                    <td>${grandSub} ج.م</td>
+                    <td>${grandBk} ج.م</td>
+                    <td>${grandAll} ج.م</td>
+                  </tr>
+                </tfoot>
+              ` : ''}
+            </table>
+          </div>
+        ` : ''}
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:12px;">
+          <div class="chips-row">
+            <button type="button" class="chip ${ui.paymentsFilter === 'all' ? 'active' : ''}" data-pfilt="all">الكل (${ms.totalStudents})</button>
+            <button type="button" class="chip ${ui.paymentsFilter === 'paid' ? 'active' : ''}" data-pfilt="paid">دفع (${ms.paidCount})</button>
+            <button type="button" class="chip ${ui.paymentsFilter === 'unpaid' ? 'active' : ''}" data-pfilt="unpaid">متأخر (${ms.unpaidCount})</button>
+          </div>
+          <input type="text" id="inPaySearch" class="input" value="${E.escHtml(ui.paymentsSearch)}" placeholder="بحث بالاسم أو الكود أو التليفون..." style="max-width:280px; min-height:40px;" />
         </div>
         <div class="list-stack">
           ${list.map(s => {
@@ -1240,6 +1351,13 @@
     const t = getTeacher();
     const m = ui.paymentsMonth;
     document.getElementById('inputPayMonth')?.addEventListener('change', (e) => { ui.paymentsMonth = e.target.value || THIS_MONTH; renderApp(); });
+    document.getElementById('inPaySearch')?.addEventListener('input', (e) => {
+      const pos = e.target.selectionStart;
+      ui.paymentsSearch = e.target.value;
+      renderApp();
+      const el = document.getElementById('inPaySearch');
+      if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+    });
     document.querySelectorAll('[data-pfilt]').forEach(b => b.addEventListener('click', () => { ui.paymentsFilter = b.getAttribute('data-pfilt'); renderApp(); }));
     document.querySelectorAll('[data-pay-mon]').forEach(b => b.addEventListener('click', () => {
       const s = t.students.find(x => x.id === b.getAttribute('data-pay-mon'));
@@ -1272,6 +1390,21 @@
         <section class="b-tile">
           <h2 class="section-title" style="margin-bottom:12px;">هوية المدرس ورمز الدخول</h2>
           <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="field">
+              <label>شعار السنتر / اللوجو (يظهر في الشريط العلوي وشاشة الدخول)</label>
+              <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                <div style="width:56px; height:56px; border-radius:16px; overflow:hidden; border:2px solid var(--border); background:var(--hero-bg); flex-shrink:0;">
+                  ${renderLogoMarkup(t)}
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                    <span>تغيير اللوجو من الجهاز</span>
+                    <input type="file" id="inLogoFile" accept="image/*" style="display:none;" />
+                  </label>
+                  ${t.logoDataUrl ? `<button type="button" class="btn btn-danger-outline btn-sm" id="btnResetLogo">استعادة الافتراضي</button>` : ''}
+                </div>
+              </div>
+            </div>
             <div class="field"><label>اسم المدرس / السنتر (يظهر داخل التطبيق والإيصالات)</label><input id="inTName" class="input" value="${E.escHtml(t.name)}" /></div>
             <div class="field"><label>المادة الدراسية</label><input id="inTSub" class="input" value="${E.escHtml(t.subject)}" /></div>
             <div class="field"><label>رمز PIN للدخول (4 أرقام)</label><input id="inTPin" class="input" maxlength="4" inputmode="numeric" value="${E.escHtml(t.ownerPin)}" /></div>
@@ -1379,6 +1512,20 @@
       t.theme = 'custom';
       t.customThemeColor = e.target.value;
       saveState(); applyTheme(t); renderApp();
+    });
+    document.getElementById('inLogoFile')?.addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        t.logoDataUrl = await compressLogoFile(f);
+        saveState(); showToast('تم تحديث شعار السنتر بنجاح ✓'); renderApp();
+      } catch (err) {
+        showToast(err.message || 'تعذّر تحميل اللوجو');
+      }
+    });
+    document.getElementById('btnResetLogo')?.addEventListener('click', () => {
+      t.logoDataUrl = '';
+      saveState(); showToast('تمت استعادة الشعار الافتراضي ✓'); renderApp();
     });
     document.getElementById('btnSaveBrand')?.addEventListener('click', () => {
       const n = document.getElementById('inTName').value.trim();
@@ -1621,6 +1768,12 @@
             ${t.groups.map(g => `<option value="${g.id}" ${s.groupId === g.id ? 'selected' : ''}>${E.escHtml(g.name)} (${g.monthlyFee} ج.م/شهر)</option>`).join('')}
           </select>
         </div>
+        ${isOwner() ? `
+          <div class="field">
+            <label>سعر اشتراك خاص بعد النقل (اختياري — اتركه فارغاً لسعر المجموعة الجديدة)</label>
+            <input id="fTransFee" type="number" min="0" class="input" placeholder="سعر المجموعة الجديدة تلقائياً — أو 0 للإعفاء" value="${s.customMonthlyFee !== '' && s.customMonthlyFee !== null && s.customMonthlyFee !== undefined ? E.escHtml(s.customMonthlyFee) : ''}" />
+          </div>
+        ` : ''}
         <div style="font-size:12px; color:var(--success); font-weight:700;">✓ يتم الاحتفاظ بكامل سجل الحضور والامتحانات والإيصالات السابقة (بأسعارها القديمة) دون أي فقد.</div>
         <button type="submit" class="btn btn-primary" style="width:100%;">تأكيد النقل الآن</button>
       </form>
@@ -1630,7 +1783,37 @@
       const gid = document.getElementById('fTransTarget').value;
       const g = E.getGroupById(t, gid);
       s.groupId = gid;
+      if (isOwner()) {
+        const feeEl = document.getElementById('fTransFee');
+        const fv = feeEl ? feeEl.value.trim() : '';
+        s.customMonthlyFee = fv === '' ? null : Math.max(0, Number(fv) || 0);
+      }
       saveState(); closeModal(); showToast(`تم نقل ${s.name} إلى ${g ? g.name : 'المجموعة الجديدة'} ✓`); renderApp();
+    });
+  }
+
+  function openQuickFeeModal(sid) {
+    if (!isOwner()) { showToast('تعديل الأسعار من صلاحية المدرس فقط'); return; }
+    const t = getTeacher();
+    const s = t.students.find(x => x.id === sid);
+    if (!s) return;
+    const grp = E.getGroupById(t, s.groupId);
+    openModal(`سعر الاشتراك الخاص — ${s.name}`, `
+      <form id="qFeeForm" style="display:flex; flex-direction:column; gap:10px;">
+        <div style="font-size:13px; color:var(--text-muted);">سعر المجموعة الافتراضي: <strong>${grp ? grp.monthlyFee : 0} ج.م</strong></div>
+        <div class="field">
+          <label>السعر الخاص لهذا الطالب (ج.م)</label>
+          <input id="fQFee" type="number" min="0" class="input" placeholder="اتركه فارغاً للعودة لسعر المجموعة — أو 0 للإعفاء" value="${s.customMonthlyFee !== '' && s.customMonthlyFee !== null && s.customMonthlyFee !== undefined ? E.escHtml(s.customMonthlyFee) : ''}" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">حفظ السعر</button>
+      </form>
+    `);
+    document.getElementById('fQFee')?.focus();
+    document.getElementById('qFeeForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = document.getElementById('fQFee').value.trim();
+      s.customMonthlyFee = v === '' ? null : Math.max(0, Number(v) || 0);
+      saveState(); closeModal(); showToast('تم تحديث سعر الطالب ✓'); renderApp();
     });
   }
 
