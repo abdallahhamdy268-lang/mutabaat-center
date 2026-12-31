@@ -1,6 +1,6 @@
 /* ==========================================================================
-   نظام متابعة السنتر (V4) — المزامنة السحابية الموحّدة بـ workspaceId
-   يسمح للمدرس ومساعديه بالكتابة والقراءة في نفس مساحة العمل لحظياً
+   نظام متابعة السنتر (V6.4) — المزامنة السحابية الآمنة بـ workspaceId
+   يمنع الكتابة الفارغة فوق بيانات السحابة + يعيد الاتصال تلقائياً عند فتح التطبيق
    ========================================================================== */
 (function (root) {
   'use strict';
@@ -12,7 +12,7 @@
       const s = document.createElement('script');
       s.src = src; s.async = true;
       s.onload = () => resolve();
-      s.onerror = () => reject(new Error('تعذر تحميل مكتبة Firebase'));
+      s.onerror = () => reject(new Error('تعذر تحميل مكتبة Firebase — تأكد من الاتصال بالإنترنت'));
       document.head.appendChild(s);
     });
   }
@@ -24,7 +24,7 @@
     await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js');
   }
 
-  async function initAndSignIn(config, email, password) {
+  async function ensureInitialized(config) {
     if (!config || !config.apiKey || !config.projectId) throw new Error('إعدادات Firebase غير مكتملة');
     await ensureSdkLoaded();
     if (!root.firebase.apps.length) fbApp = root.firebase.initializeApp(config);
@@ -32,13 +32,34 @@
     fbAuth = root.firebase.auth();
     fbDb = root.firebase.firestore();
     try { await fbDb.enablePersistence({ synchronizeTabs: true }); } catch (e) {}
+  }
+
+  async function initAndSignIn(config, email, password) {
+    await ensureInitialized(config);
     const cred = await fbAuth.signInWithEmailAndPassword(email, password);
     return cred.user;
+  }
+
+  async function restoreSession(config) {
+    await ensureInitialized(config);
+    return new Promise((resolve) => {
+      const stop = fbAuth.onAuthStateChanged((user) => {
+        stop();
+        resolve(user || null);
+      });
+    });
   }
 
   function sanitizeWorkspaceId(raw) {
     const clean = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     return clean || 'default_workspace';
+  }
+
+  async function fetchWorkspaceData(workspaceId) {
+    if (!fbDb || !workspaceId) return null;
+    const wid = sanitizeWorkspaceId(workspaceId);
+    const snap = await fbDb.collection('workspaces').doc(wid).get();
+    return snap.exists ? snap.data() : null;
   }
 
   function subscribeWorkspace(workspaceId, onRemoteUpdate, onError) {
@@ -64,7 +85,7 @@
   }
 
   root.DarsFirebaseSync = {
-    initAndSignIn, subscribeWorkspace, pushWorkspaceData, signOutCloud,
+    initAndSignIn, restoreSession, fetchWorkspaceData, subscribeWorkspace, pushWorkspaceData, signOutCloud,
     isReady: () => Boolean(fbDb && fbAuth && fbAuth.currentUser),
     getActiveUid: () => (fbAuth && fbAuth.currentUser ? fbAuth.currentUser.uid : '')
   };

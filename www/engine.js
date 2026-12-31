@@ -125,12 +125,19 @@
     return res;
   }
 
+  function getStudentMonthlyFee(teacher, student) {
+    if (student && student.customMonthlyFee !== '' && student.customMonthlyFee !== null && student.customMonthlyFee !== undefined && !Number.isNaN(Number(student.customMonthlyFee))) {
+      return Math.max(0, Number(student.customMonthlyFee));
+    }
+    const grp = student ? getGroupById(teacher, student.groupId) : null;
+    return grp ? Math.max(0, Number(grp.monthlyFee) || 0) : 0;
+  }
+
   function getUnpaidMonthsForStudent(teacher, student, upToMonth) {
     if (!teacher || !student || !upToMonth) return [];
     const start = student.joinedMonth || upToMonth;
     const months = enumerateMonths(start, upToMonth);
-    const grp = getGroupById(teacher, student.groupId);
-    const fee = grp ? Number(grp.monthlyFee) || 0 : 0;
+    const fee = getStudentMonthlyFee(teacher, student);
     return months
       .filter(m => !getStudentPaymentForMonth(teacher, student.id, m))
       .map(m => ({ month: m, label: formatMonthAr(m), fee }));
@@ -155,7 +162,7 @@
     let paidCount = 0;
     students.forEach(s => {
       const grp = getGroupById(teacher, s.groupId);
-      const fee = grp ? Number(grp.monthlyFee) || 0 : 0;
+      const fee = getStudentMonthlyFee(teacher, s);
       const pay = getStudentPaymentForMonth(teacher, s.id, month);
       if (pay) {
         const amt = Number(pay.amount) || 0;
@@ -400,11 +407,141 @@
     return canvas.toDataURL('image/png');
   }
 
+  function toAsciiDigits(str) {
+    return String(str || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  }
+
+  function splitCsvLine(line, delim) {
+    const out = [];
+    let cur = '';
+    let inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+        else inQ = !inQ;
+      } else if (ch === delim && !inQ) {
+        out.push(cur.trim()); cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function isHeaderRow(cells) {
+    const joined = cells.join(' ').toLowerCase();
+    return /(اسم|الطالب|طالب|name|student|موبايل|هاتف|رقم|phone|ولي|كود|code)/.test(joined) && !/01[0125]\d{8}/.test(toAsciiDigits(joined).replace(/\D/g, ''));
+  }
+
+  function detectColumnMap(headerCells) {
+    const map = { name: -1, parentPhone: -1, phone: -1, code: -1, customFee: -1, note: -1 };
+    headerCells.forEach((raw, idx) => {
+      const h = String(raw || '').trim().toLowerCase();
+      if (map.code === -1 && /(كود|code|id|مسلسل)/.test(h)) map.code = idx;
+      else if (map.parentPhone === -1 && /(ولي|الأمر|الاب|الأب|الام|الأم|واتس|parent|guardian|whatsapp)/.test(h)) map.parentPhone = idx;
+      else if (map.phone === -1 && /(رقم الطالب|موبايل الطالب|هاتف الطالب|student.?phone)/.test(h)) map.phone = idx;
+      else if (map.parentPhone === -1 && /(موبايل|هاتف|تليفون|رقم|phone|tel|mobile)/.test(h)) map.parentPhone = idx;
+      else if (map.customFee === -1 && /(سعر|اشتراك|خصم|مبلغ|fee|price)/.test(h)) map.customFee = idx;
+      else if (map.note === -1 && /(ملاحظ|note|تعليق)/.test(h)) map.note = idx;
+      else if (map.name === -1 && /(اسم|الطالب|طالب|name|student)/.test(h)) map.name = idx;
+    });
+    return map;
+  }
+
+  function extractPhoneFromText(txt) {
+    const clean = toAsciiDigits(txt).replace(/[^\d]/g, '');
+    const m = clean.match(/(?:20)?(1[0125]\d{8})/);
+    return m ? ('0' + m[1]) : '';
+  }
+
+  function parseBulkStudentMatrix(matrix) {
+    const rows = (matrix || [])
+      .map(r => (Array.isArray(r) ? r.map(c => String(c == null ? '' : c).trim()) : []))
+      .filter(r => r.some(Boolean));
+    if (!rows.length) return [];
+
+    let map = null;
+    let startIdx = 0;
+    if (rows.length >= 1 && isHeaderRow(rows[0])) {
+      map = detectColumnMap(rows[0]);
+      startIdx = 1;
+    }
+
+    const results = [];
+    for (let i = startIdx; i < rows.length; i++) {
+      const cells = rows[i];
+      if (!cells.some(Boolean)) continue;
+
+      let name = '', parentPhone = '', phone = '', code = '', customMonthlyFee = null, note = '';
+      if (map && (map.name !== -1 || map.parentPhone !== -1)) {
+        name = map.name !== -1 ? (cells[map.name] || '') : '';
+        parentPhone = map.parentPhone !== -1 ? toAsciiDigits(cells[map.parentPhone] || '').replace(/\s+/g, '') : '';
+        phone = map.phone !== -1 ? toAsciiDigits(cells[map.phone] || '').replace(/\s+/g, '') : '';
+        code = map.code !== -1 ? toAsciiDigits(cells[map.code] || '') : '';
+        const feeRaw = map.customFee !== -1 ? toAsciiDigits(cells[map.customFee] || '').trim() : '';
+        if (feeRaw !== '' && !Number.isNaN(Number(feeRaw))) customMonthlyFee = Math.max(0, Number(feeRaw));
+        note = map.note !== -1 ? (cells[map.note] || '') : '';
+      } else {
+        // Smart heuristic for headerless rows: Name + Phone(s)
+        const phonesFound = [];
+        const textParts = [];
+        cells.forEach(c => {
+          const p = extractPhoneFromText(c);
+          if (p) phonesFound.push(p);
+          else if (c) textParts.push(c);
+        });
+        parentPhone = phonesFound[0] || '';
+        phone = phonesFound[1] || '';
+        // If first textPart is just a small number, treat as code
+        if (textParts.length >= 2 && /^\d{1,5}$/.test(toAsciiDigits(textParts[0]))) {
+          code = toAsciiDigits(textParts.shift());
+        }
+        name = textParts[0] || '';
+        note = textParts.slice(1).join(' — ');
+      }
+
+      if (parentPhone && !parentPhone.startsWith('0') && /^1[0125]\d{8}$/.test(parentPhone)) {
+        parentPhone = '0' + parentPhone;
+      }
+      if (!name) continue;
+      results.push({ name: name.trim(), parentPhone: parentPhone.trim(), phone: phone.trim(), code: code.trim(), customMonthlyFee, note: note.trim() });
+    }
+    return results;
+  }
+
+  function parseBulkStudentText(text) {
+    const raw = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    if (!raw) return [];
+    const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+    const hasTabs = lines.some(l => l.includes('\t'));
+    const hasCommas = !hasTabs && lines.some(l => (l.match(/,/g) || []).length >= 1);
+    const hasSemicolons = !hasTabs && !hasCommas && lines.some(l => l.includes(';'));
+
+    const matrix = lines.map(line => {
+      if (hasTabs) return line.split('\t').map(c => c.trim());
+      if (hasCommas) return splitCsvLine(line, ',');
+      if (hasSemicolons) return splitCsvLine(line, ';');
+      // WhatsApp / plain line like "أحمد علي - 01012345678" or "أحمد علي 01012345678"
+      const parts = line.split(/\s*[-–—|]\s*/).map(c => c.trim()).filter(Boolean);
+      if (parts.length >= 2) return parts;
+      const p = extractPhoneFromText(line);
+      if (p) {
+        const cleanName = toAsciiDigits(line).replace(/(?:\+?20|0)?1[0125]\d{8}/, '').replace(/[-–—|/,:]+/g, ' ').trim();
+        return [cleanName, p];
+      }
+      return [line];
+    });
+    return parseBulkStudentMatrix(matrix);
+  }
+
+
   return {
     MONTHS_AR, getLocalToday, getLocalMonth, formatMonthAr, formatDateAr, escHtml,
     normalizeEgyptPhone, validateEgyptPhone, checkParentPhoneGuard, buildWhatsAppUrl,
     renderTemplate, getGroupById, getStudentPaymentForMonth, enumerateMonths,
-    getGradesList, getStudentBookletPayment, getUnpaidMonthsForStudent, computeMonthlySummary, isMakeupAttendance,
+    getGradesList, getStudentBookletPayment, getStudentMonthlyFee, getUnpaidMonthsForStudent, parseBulkStudentMatrix, parseBulkStudentText, computeMonthlySummary, isMakeupAttendance,
     getSessionAbsents, getExamStats, getPreviousExamScore, generateNextCode,
     generateReceiptSerial, encodeCode128B, buildBarcodeSvg, buildQrSvg,
     playChime, generateReceiptPngDataUrl

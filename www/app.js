@@ -155,8 +155,9 @@
     return ui.activeSessionGroupId;
   }
 
-  function saveState() {
+  function saveState(skipCloudPush) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    if (skipCloudPush) return;
     const t = getTeacher();
     const wid = t.workspaceId || state.cloudWorkspaceId || t.id;
     if (state.cloudConnected && Cloud && Cloud.isReady() && wid) {
@@ -541,6 +542,7 @@
               ${t.booklets.map(b => `<option value="${b.id}" ${activeBooklet && activeBooklet.id === b.id ? 'selected' : ''}>المذكرة: ${E.escHtml(b.title)}${Number(b.price) > 0 ? ` (${b.price} ج.م)` : ' (مجاني)'}</option>`).join('')}
             </select>` : ''}
             ${isOwner() ? `<button type="button" class="btn btn-outline btn-sm" id="btnAddBooklet">${ICONS.plus}<span>مذكرة</span></button>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" id="btnRushBulkImport">${ICONS.download}<span>استيراد إكسيل</span></button>
             <button type="button" class="btn btn-primary btn-sm" id="btnRushAddStu">${ICONS.plus}<span>طالب جديد</span></button>
           </div>
         </div>
@@ -583,7 +585,7 @@
                     </td>
                     <td>
                       <button type="button" class="rush-pill-btn ${paidAll ? 'done' : 'late'}" data-rush-pay="${s.id}">
-                        ${paidAll ? '✓ خالص' : (unpaid.length > 1 ? `متأخر (${unpaid.length})` : `دفع ${unpaid[0].fee}`)}
+                        ${paidAll ? '✓ خالص' : (unpaid.length > 1 ? `متأخر (${unpaid.length})` : (unpaid[0].fee === 0 ? 'إعفاء (تأكيد)' : `دفع ${unpaid[0].fee}`))}
                       </button>
                     </td>
                     <td>
@@ -746,6 +748,7 @@
       ui.homeView = b.getAttribute('data-hview'); renderApp();
     }));
     document.getElementById('btnRushAddStu')?.addEventListener('click', () => openStudentFormModal(null));
+    document.getElementById('btnRushBulkImport')?.addEventListener('click', () => openBulkImportModal());
     document.getElementById('btnEmptyAddGroup')?.addEventListener('click', () => openGroupFormModal(null));
     document.getElementById('btnAddBooklet')?.addEventListener('click', openBookletFormModal);
     document.getElementById('selActiveBooklet')?.addEventListener('change', (e) => { ui.activeBookletId = e.target.value; renderApp(); });
@@ -1072,6 +1075,7 @@
             <h2 class="section-title">الطلاب</h2>
             <div style="display:flex; gap:6px;">
               <button type="button" class="btn btn-outline btn-sm" id="btnStuBatchA4">${ICONS.printer}<span>A4</span></button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnStudentsBulkImport">${ICONS.download}<span>استيراد إكسيل</span></button>
               <button type="button" class="btn btn-primary btn-sm" id="btnAddStudent">${ICONS.plus}<span>طالب</span></button>
             </div>
           </div>
@@ -1131,6 +1135,7 @@
     document.querySelectorAll('[data-sgroup]').forEach(b => b.addEventListener('click', () => { ui.studentsGroupFilter = b.getAttribute('data-sgroup'); renderApp(); }));
     document.querySelectorAll('[data-sel-stu]').forEach(r => r.addEventListener('click', () => { ui.selectedStudentId = r.getAttribute('data-sel-stu'); renderApp(); }));
     document.getElementById('btnAddStudent')?.addEventListener('click', () => openStudentFormModal(null));
+    document.getElementById('btnStudentsBulkImport')?.addEventListener('click', () => openBulkImportModal());
     document.getElementById('btnStuBatchA4')?.addEventListener('click', openBatchPrintModal);
     document.getElementById('btnPrintA4Profile')?.addEventListener('click', openBatchPrintModal);
     document.querySelectorAll('[data-transfer-stu]').forEach(b => b.addEventListener('click', () => openTransferStudentModal(b.getAttribute('data-transfer-stu'))));
@@ -1203,7 +1208,7 @@
           ${list.map(s => {
             const grp = E.getGroupById(t, s.groupId);
             const pay = E.getStudentPaymentForMonth(t, s.id, m);
-            const fee = grp ? grp.monthlyFee : 0;
+            const fee = E.getStudentMonthlyFee(t, s);
             const unpaidAll = E.getUnpaidMonthsForStudent(t, s, THIS_MONTH);
             return `
               <div class="item-row">
@@ -1240,7 +1245,7 @@
       const s = t.students.find(x => x.id === b.getAttribute('data-pay-mon'));
       if (!s) return;
       const g = E.getGroupById(t, s.groupId);
-      const p = recordMonthlyPayment(s.id, m, g ? g.monthlyFee : 0);
+      const p = recordMonthlyPayment(s.id, m, E.getStudentMonthlyFee(t, s));
       E.playChime('success', state.muted); renderApp();
       openReceiptModal(p, s, `اشتراك شهر ${E.formatMonthAr(m)}`);
     }));
@@ -1253,7 +1258,7 @@
       const s = t.students.find(x => x.id === b.getAttribute('data-rem-wa'));
       if (!s) return;
       const g = E.getGroupById(t, s.groupId);
-      openWA(s.parentPhone, `ولي أمر الطالب/ ${s.name} المحترم، تذكير ودي بسداد اشتراك شهر ${E.formatMonthAr(m)} (${g ? g.monthlyFee : 0} ج.م) في مادة ${t.subject} مع ${t.name}.`);
+      openWA(s.parentPhone, `ولي أمر الطالب/ ${s.name} المحترم، تذكير ودي بسداد اشتراك شهر ${E.formatMonthAr(m)} (${E.getStudentMonthlyFee(t, s)} ج.م) في مادة ${t.subject} مع ${t.name}.`);
     }));
   }
 
@@ -1629,8 +1634,193 @@
     });
   }
 
+  function openBulkImportModal() {
+    const t = getTeacher();
+    if (!t.groups.length) {
+      showToast('أضف أول مجموعة قبل استيراد الطلاب');
+      openGroupFormModal(null);
+      return;
+    }
+    const defaultGid = (ui.activeSessionGroupId && t.groups.some(g => g.id === ui.activeSessionGroupId))
+      ? ui.activeSessionGroupId : t.groups[0].id;
+    let parsedRows = [];
+
+    openModal('إضافة واستيراد الطلاب بسرعة (Excel / Google Sheets)', `
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="field">
+          <label>المجموعة التي سيُضاف إليها الطلاب *</label>
+          <select id="bulkGroupSel" class="input">
+            ${t.groups.map(g => `<option value="${g.id}" ${g.id === defaultGid ? 'selected' : ''}>${E.escHtml(g.name)} (${g.monthlyFee} ج.م)</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="chips-row" id="bulkModeTabs">
+          <button type="button" class="chip active" data-bm="file">📁 رفع ملف Excel / CSV</button>
+          <button type="button" class="chip" data-bm="paste">📋 لصق من Sheets / واتساب</button>
+          <button type="button" class="chip" data-bm="rapid">⚡ إضافة سريعة متتالية</button>
+        </div>
+
+        <div id="bmFileBox" style="display:flex; flex-direction:column; gap:8px;">
+          <input type="file" id="bulkFileInp" accept=".xlsx,.xls,.csv,.txt" class="input" style="padding:10px;" />
+          <div style="font-size:12px; color:var(--text-muted); line-height:1.5;">
+            ارفع ملف <strong>Excel (.xlsx)</strong> أو <strong>CSV</strong> من Google Sheets (ملف ← تنزيل ← CSV أو Excel). الأعمدة يتم التعرف عليها تلقائياً (الاسم، رقم ولي الأمر، الكود، السعر الخاص).
+          </div>
+        </div>
+
+        <div id="bmPasteBox" style="display:none; flex-direction:column; gap:8px;">
+          <textarea id="bulkPasteArea" class="input" rows="5" placeholder="انسخ الصفوف من Google Sheets أو Excel والصقها هنا مباشرة، أو اكتب كل طالب في سطر:&#10;أحمد محمود علي - 01012345678&#10;مريم خالد - 01122334455"></textarea>
+          <button type="button" class="btn btn-outline btn-sm" id="btnParsePaste" style="align-self:flex-start;">معاينة الأسماء</button>
+        </div>
+
+        <div id="bmRapidBox" style="display:none; flex-direction:column; gap:8px;">
+          <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:8px;">
+            <input id="rapName" class="input" placeholder="اسم الطالب *" />
+            <input id="rapPhone" class="input" inputmode="tel" placeholder="رقم ولي الأمر *" />
+          </div>
+          <div id="rapMsg" class="phone-alert"></div>
+          <button type="button" class="btn btn-primary" id="btnRapidSave" style="width:100%;">+ إضافة وحفظ والانتقال للطالب التالي</button>
+          <div id="rapCount" style="font-size:12px; color:var(--success); font-weight:800; text-align:center;"></div>
+        </div>
+
+        <div id="bulkPreviewBox" style="display:none; flex-direction:column; gap:8px; border-top:1px solid var(--border); padding-top:10px;">
+          <div id="bulkPreviewStats" style="font-size:13px; font-weight:800;"></div>
+          <div id="bulkPreviewList" style="max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
+          <button type="button" class="btn btn-primary" id="btnCommitBulk" style="width:100%;">تأكيد استيراد كل الطلاب الآن</button>
+        </div>
+      </div>
+    `);
+
+    const previewBox = document.getElementById('bulkPreviewBox');
+    const previewStats = document.getElementById('bulkPreviewStats');
+    const previewList = document.getElementById('bulkPreviewList');
+    const renderPreview = () => {
+      if (!parsedRows.length) { previewBox.style.display = 'none'; return; }
+      previewBox.style.display = 'flex';
+      const validPhones = parsedRows.filter(r => E.validateEgyptPhone(r.parentPhone).valid).length;
+      const missingPhones = parsedRows.length - validPhones;
+      previewStats.innerHTML = `تم قراءة <strong>${parsedRows.length}</strong> طالب (${validPhones} برقم صحيح${missingPhones ? ` · <span style="color:var(--warning);">${missingPhones} بدون رقم/غير مكتمل</span>` : ''})`;
+      previewList.innerHTML = parsedRows.slice(0, 80).map((r, i) => {
+        const ok = E.validateEgyptPhone(r.parentPhone).valid;
+        return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 10px; border-radius:10px; background:var(--surface-2); font-size:13px;">
+          <span style="font-weight:800;">${i + 1}. ${E.escHtml(r.name)}${r.customMonthlyFee !== null ? ` <span style="color:var(--accent); font-size:11px;">(${r.customMonthlyFee} ج.م)</span>` : ''}</span>
+          <span style="color:${ok ? 'var(--success)' : 'var(--warning)'}; font-weight:700;"><bdi>${E.escHtml(r.parentPhone || 'بدون رقم')}</bdi></span>
+        </div>`;
+      }).join('') + (parsedRows.length > 80 ? `<div style="font-size:12px; color:var(--text-muted); text-align:center;">+ ${parsedRows.length - 80} طالب إضافي...</div>` : '');
+    };
+
+    document.querySelectorAll('#bulkModeTabs [data-bm]').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('#bulkModeTabs [data-bm]').forEach(x => x.classList.remove('active'));
+      btn.classList.add('active');
+      const m = btn.getAttribute('data-bm');
+      document.getElementById('bmFileBox').style.display = m === 'file' ? 'flex' : 'none';
+      document.getElementById('bmPasteBox').style.display = m === 'paste' ? 'flex' : 'none';
+      document.getElementById('bmRapidBox').style.display = m === 'rapid' ? 'flex' : 'none';
+      if (m === 'rapid') previewBox.style.display = 'none';
+      else if (parsedRows.length) previewBox.style.display = 'flex';
+    }));
+
+    document.getElementById('bulkFileInp').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      try {
+        if (ext === 'xlsx' || ext === 'xls') {
+          if (typeof window.XLSX === 'undefined') {
+            showToast('افتح الإنترنت لقراءة Excel مباشرة — أو احفظ الملف كـ CSV أو انسخه في تبويب «لصق»');
+            return;
+          }
+          const buf = await file.arrayBuffer();
+          const wb = window.XLSX.read(buf, { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const matrix = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          parsedRows = E.parseBulkStudentMatrix(matrix);
+        } else {
+          const text = await file.text();
+          parsedRows = E.parseBulkStudentText(text);
+        }
+        renderPreview();
+        if (!parsedRows.length) showToast('لم يتم العثور على صفوف طلاب صالحة في الملف');
+      } catch (err) {
+        showToast('تعذّر قراءة الملف — جرّب حفظه كـ CSV أو نسخ الصفوف ولصقها');
+      }
+    });
+
+    document.getElementById('btnParsePaste').addEventListener('click', () => {
+      parsedRows = E.parseBulkStudentText(document.getElementById('bulkPasteArea').value);
+      renderPreview();
+      if (!parsedRows.length) showToast('الصق الأسماء والأرقام أولاً');
+    });
+    document.getElementById('bulkPasteArea').addEventListener('paste', () => {
+      setTimeout(() => {
+        parsedRows = E.parseBulkStudentText(document.getElementById('bulkPasteArea').value);
+        renderPreview();
+      }, 60);
+    });
+
+    document.getElementById('btnCommitBulk').addEventListener('click', () => {
+      const gid = document.getElementById('bulkGroupSel').value;
+      if (!gid || !parsedRows.length) return;
+      let added = 0;
+      const now = Date.now();
+      parsedRows.forEach((r, idx) => {
+        const code = r.code || E.generateNextCode(t);
+        const stu = {
+          id: 'stu_' + (now + idx),
+          name: r.name,
+          phone: r.phone || '',
+          parentPhone: r.parentPhone || '',
+          parentVerified: E.validateEgyptPhone(r.parentPhone).valid,
+          code,
+          joinedMonth: THIS_MONTH,
+          groupId: gid,
+          customMonthlyFee: r.customMonthlyFee,
+          note: r.note || ''
+        };
+        t.students.push(stu);
+        added++;
+      });
+      ui.activeSessionGroupId = gid;
+      saveState(); closeModal(); E.playChime('success', state.muted);
+      showToast(`تم استيراد ${added} طالب بنجاح ✓`);
+      renderApp();
+    });
+
+    let rapAdded = 0;
+    const doRapidAdd = () => {
+      const nameEl = document.getElementById('rapName');
+      const phoneEl = document.getElementById('rapPhone');
+      const msgEl = document.getElementById('rapMsg');
+      const nm = nameEl.value.trim();
+      const ph = phoneEl.value.trim();
+      if (!nm) { msgEl.className = 'phone-alert error'; msgEl.textContent = 'اكتب اسم الطالب'; nameEl.focus(); return; }
+      const guard = E.checkParentPhoneGuard(t, '', ph, null);
+      if (!guard.ok) { msgEl.className = 'phone-alert error'; msgEl.textContent = guard.error; phoneEl.focus(); return; }
+      msgEl.className = guard.warning ? 'phone-alert warn' : 'phone-alert';
+      msgEl.textContent = guard.warning || '';
+      const gid = document.getElementById('bulkGroupSel').value;
+      t.students.push({
+        id: 'stu_' + Date.now() + '_' + rapAdded,
+        name: nm, phone: '', parentPhone: ph, parentVerified: true,
+        code: E.generateNextCode(t), joinedMonth: THIS_MONTH, groupId: gid,
+        customMonthlyFee: null, note: ''
+      });
+      rapAdded++;
+      saveState(); E.playChime('success', state.muted);
+      document.getElementById('rapCount').textContent = `تمت إضافة ${rapAdded} طالب في هذه الجلسة ✓`;
+      nameEl.value = ''; phoneEl.value = ''; nameEl.focus();
+      renderApp();
+    };
+    document.getElementById('btnRapidSave').addEventListener('click', doRapidAdd);
+    document.getElementById('rapPhone').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doRapidAdd(); } });
+  }
+
   function openStudentFormModal(sid) {
     const t = getTeacher();
+    if (!sid && !t.groups.length) {
+      showToast('أضف أول مجموعة أولاً قبل إضافة الطلاب');
+      openGroupFormModal(null);
+      return;
+    }
     const ed = sid ? t.students.find(s => s.id === sid) : null;
     openModal(ed ? 'تعديل بيانات الطالب' : 'إضافة طالب جديد', `
       <form id="stuForm" style="display:flex; flex-direction:column; gap:10px;">
@@ -1649,6 +1839,10 @@
           <input type="checkbox" id="fPVer" ${ed && ed.parentVerified ? 'checked' : ''} style="width:18px; height:18px;" />
           <span>رقم ولي الأمر موثّق ✓ (تأكدنا منه فعلياً)</span>
         </label>
+        <div class="field">
+          <label>سعر اشتراك خاص للطالب — ج.م (اختياري ${!isOwner() ? '— يُعدّله المدرس فقط' : ''})</label>
+          <input id="fSCustomFee" type="number" min="0" class="input" placeholder="اتركه فارغاً لاستخدام سعر المجموعة — أو 0 للإعفاء" value="${ed && ed.customMonthlyFee !== '' && ed.customMonthlyFee !== null && ed.customMonthlyFee !== undefined ? E.escHtml(ed.customMonthlyFee) : ''}" ${!isOwner() ? 'readonly style="opacity:0.65;"' : ''} />
+        </div>
         <div class="field"><label>ملاحظة (اختياري)</label><input id="fSNote" class="input" value="${E.escHtml(ed ? ed.note : '')}" /></div>
         <button type="submit" class="btn btn-primary" style="width:100%;">${ed ? 'حفظ التعديل' : 'إضافة الطالب'}</button>
       </form>
@@ -1678,6 +1872,11 @@
         code: document.getElementById('fSCode').value.trim(),
         joinedMonth: document.getElementById('fJMonth').value || THIS_MONTH,
         groupId: document.getElementById('fGId').value,
+        customMonthlyFee: (() => {
+          const el = document.getElementById('fSCustomFee');
+          const v = el ? el.value.trim() : '';
+          return v === '' ? null : Math.max(0, Number(v) || 0);
+        })(),
         note: document.getElementById('fSNote').value.trim()
       };
       if (ed) Object.assign(ed, obj); else t.students.push(obj);
@@ -1810,11 +2009,25 @@
         errBox.className = 'phone-alert warn'; errBox.textContent = 'جاري الاتصال بالسحابة...';
         await Cloud.initAndSignIn(cfg, email, pass);
         state.cloudConnected = true;
-        await Cloud.pushWorkspaceData(wid, t);
+        const remote = await Cloud.fetchWorkspaceData(wid);
+        const remoteHasData = remote && ((remote.groups && remote.groups.length > 0) || (remote.students && remote.students.length > 0));
+        const localHasData = (t.groups && t.groups.length > 0) || (t.students && t.students.length > 0);
+        if (remoteHasData && !localHasData) {
+          state.teachers[t.id] = { ...t, ...remote };
+        } else if (!remoteHasData && localHasData) {
+          await Cloud.pushWorkspaceData(wid, t);
+        } else if (remoteHasData && localHasData) {
+          if ((remote.updatedAt || 0) >= (t.updatedAt || 0)) state.teachers[t.id] = { ...t, ...remote };
+          else await Cloud.pushWorkspaceData(wid, t);
+        }
         Cloud.subscribeWorkspace(wid, (rem) => {
-          if (rem && rem.students) { state.teachers[t.id] = { ...t, ...rem }; saveState(); renderApp(); }
+          if (rem && (Array.isArray(rem.groups) || Array.isArray(rem.students))) {
+            state.teachers[t.id] = { ...getTeacher(), ...rem };
+            saveState(true);
+            renderApp();
+          }
         });
-        saveState(); closeModal(); showToast('تم تفعيل المزامنة السحابية الموحّدة 🟢'); renderApp();
+        saveState(true); closeModal(); showToast('تم تفعيل المزامنة السحابية بأمان 🟢'); renderApp();
       } catch (err) {
         errBox.className = 'phone-alert error';
         errBox.textContent = 'فشل الاتصال: ' + (err.message || 'تأكد من الإيميل وكلمة المرور وتوفر الإنترنت');
@@ -2024,4 +2237,25 @@
   document.getElementById('modalBackdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeModal(); });
 
   renderApp();
+
+  // Auto-reconnect Firebase silently if already signed in on this device
+  if (state.cloudConnected && Cloud && typeof Cloud.restoreSession === 'function') {
+    (async () => {
+      try {
+        const cfg = JSON.parse((state.firebaseConfigText && state.firebaseConfigText.trim()) || DEFAULT_FB_CONFIG);
+        const user = await Cloud.restoreSession(cfg);
+        if (user) {
+          const t = getTeacher();
+          const wid = t.workspaceId || state.cloudWorkspaceId || t.id;
+          Cloud.subscribeWorkspace(wid, (rem) => {
+            if (rem && (Array.isArray(rem.groups) || Array.isArray(rem.students))) {
+              state.teachers[t.id] = { ...getTeacher(), ...rem };
+              saveState(true);
+              renderApp();
+            }
+          });
+        }
+      } catch (e) {}
+    })();
+  }
 })();
