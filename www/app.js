@@ -40,7 +40,7 @@
     return {
       mode: 'light',
       muted: false,
-      firebaseConfigText: '',
+      firebaseConfigText: "{\"apiKey\": \"AIzaSyD_5XbI4X27cArxfl2nzQC3-XnDPeuHT0w\", \"authDomain\": \"mutabaat-center.firebaseapp.com\", \"projectId\": \"mutabaat-center\", \"storageBucket\": \"mutabaat-center.firebasestorage.app\", \"messagingSenderId\": \"533113375879\", \"appId\": \"1:533113375879:web:f321027d00088d82ba3c22\"}",
       cloudConnected: false,
       cloudWorkspaceId: 'istishari_center',
       activeSession: { teacherId: 't_abdullah', role: 'owner', assistantId: null, assistantName: '' },
@@ -1334,6 +1334,10 @@
               <div><div style="font-weight:800;">حفظ نسخة احتياطية كاملة (JSON)</div><div style="font-size:12px; color:var(--text-muted);">لأمان البيانات على جهازك</div></div>
               <span>←</span>
             </div>
+            <div class="settings-row" id="rowResetDemo" style="color:var(--danger);">
+              <div><div style="font-weight:800;">مسح البيانات التجريبية والبدء من الصفر</div><div style="font-size:12px; color:var(--text-muted);">يمسح الطلاب والحضور والامتحانات التجريبية ويُبقي إعداداتك</div></div>
+              <span>←</span>
+            </div>
           </div>
 
           <details style="margin-top:14px;">
@@ -1359,6 +1363,23 @@
     document.getElementById('chkAsstRev')?.addEventListener('change', (e) => { t.assistantCanSeeRevenue = e.target.checked; saveState(); showToast('تم تحديث صلاحية السكرتير'); });
     document.getElementById('rowExportCsv')?.addEventListener('click', exportCsvReport);
     document.getElementById('rowExportJson')?.addEventListener('click', exportJsonBackup);
+    document.getElementById('rowResetDemo')?.addEventListener('click', () => {
+      openConfirmModal('مسح البيانات التجريبية والبدء من الصفر؟', 'سيتم مسح جميع الطلاب والمجموعات والحضور والإيصالات والامتحانات الحالية في حسابك فقط، والاحتفاظ باسمك ورمز PIN وإعدادات Firebase.', () => {
+        t.students = [];
+        t.groups = [];
+        t.attendance = [];
+        t.payments = [];
+        t.extraPayments = [];
+        t.bookletPayments = [];
+        t.absentNotified = {};
+        t.exams = [];
+        ui.activeStudentId = null;
+        ui.selectedStudentId = null;
+        ui.selectedExamId = null;
+        ui.activeSessionGroupId = '';
+        saveState(); showToast('تم تفريغ البيانات — يمكنك البدء بإضافة مجموعاتك وطلابك الآن ✓'); renderApp();
+      });
+    });
     document.getElementById('rowAdvancedCloud')?.addEventListener('click', openFirebaseModal);
     document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => { t.theme = b.getAttribute('data-set-theme'); saveState(); renderApp(); }));
     document.getElementById('btnSaveBrand')?.addEventListener('click', () => {
@@ -1757,17 +1778,23 @@
     });
   }
 
+  const DEFAULT_FB_CONFIG = "{\"apiKey\": \"AIzaSyD_5XbI4X27cArxfl2nzQC3-XnDPeuHT0w\", \"authDomain\": \"mutabaat-center.firebaseapp.com\", \"projectId\": \"mutabaat-center\", \"storageBucket\": \"mutabaat-center.firebasestorage.app\", \"messagingSenderId\": \"533113375879\", \"appId\": \"1:533113375879:web:f321027d00088d82ba3c22\"}";
   function openFirebaseModal() {
     const t = getTeacher();
+    const cfgVal = (state.firebaseConfigText && state.firebaseConfigText.trim()) ? state.firebaseConfigText : DEFAULT_FB_CONFIG;
     openModal('المزامنة السحابية الموحّدة (Firebase)', `
       <div style="display:flex; flex-direction:column; gap:10px;">
-        <div style="font-size:12px; color:var(--text-muted);">استخدم <strong>نفس معرّف المساحة</strong> على جهاز المدرس وجهاز السكرتير لتتزامن البيانات لحظياً بينكم حتى لو دخل كل منكم بإيميل مختلف.</div>
+        <div style="font-size:12px; color:var(--text-muted);">إعدادات مشروعك <strong>mutabaat-center</strong> جاهزة تلقائياً. فقط اكتب الإيميل والباسورد واضغط اتصال!</div>
         <div class="field"><label>معرّف المساحة المشترك (Workspace ID)</label><input id="fFbWid" class="input" value="${E.escHtml(t.workspaceId || state.cloudWorkspaceId || t.id)}" placeholder="istishari_center" /></div>
-        <div class="field"><label>إعدادات firebaseConfig (JSON)</label><textarea id="fFbJ" class="input" rows="4" placeholder='{"apiKey":"...","projectId":"..."}'>${E.escHtml(state.firebaseConfigText || '')}</textarea></div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-          <div class="field"><label>البريد الإلكتروني</label><input id="fFbE" type="email" class="input" /></div>
-          <div class="field"><label>كلمة المرور</label><input id="fFbP" type="password" class="input" /></div>
+          <div class="field"><label>البريد الإلكتروني</label><input id="fFbE" type="email" class="input" placeholder="abdullah@center.app" /></div>
+          <div class="field"><label>كلمة المرور</label><input id="fFbP" type="password" class="input" placeholder="••••••" /></div>
         </div>
+        <details>
+          <summary style="font-size:12px; color:var(--text-muted); cursor:pointer;">إعدادات المشروع (مُجهزة تلقائياً — افتح فقط للتعديل)</summary>
+          <textarea id="fFbJ" class="input" rows="3" style="margin-top:6px; font-size:11px; direction:ltr;">${E.escHtml(cfgVal)}</textarea>
+        </details>
+        <div id="fbErrBox" class="phone-alert"></div>
         <div style="display:flex; gap:8px;">
           <button type="button" class="btn btn-primary" id="btnFbGo" style="flex:1;">اتصال ومزامنة</button>
           ${state.cloudConnected ? `<button type="button" class="btn btn-danger-outline" id="btnFbOff">قطع</button>` : ''}
@@ -1775,14 +1802,19 @@
       </div>
     `);
     document.getElementById('btnFbGo').addEventListener('click', async () => {
+      const errBox = document.getElementById('fbErrBox');
+      errBox.className = 'phone-alert'; errBox.textContent = '';
       try {
         const wid = document.getElementById('fFbWid').value.trim() || t.id;
-        const cfg = JSON.parse(document.getElementById('fFbJ').value.trim());
-        state.firebaseConfigText = document.getElementById('fFbJ').value.trim();
+        const rawJson = (document.getElementById('fFbJ').value || DEFAULT_FB_CONFIG).trim();
+        const cfg = JSON.parse(rawJson);
+        state.firebaseConfigText = rawJson;
         t.workspaceId = wid;
         state.cloudWorkspaceId = wid;
         const email = document.getElementById('fFbE').value.trim();
         const pass = document.getElementById('fFbP').value;
+        if (!email || !pass) throw new Error('يرجى كتابة البريد الإلكتروني وكلمة المرور أولاً');
+        errBox.className = 'phone-alert warn'; errBox.textContent = 'جاري الاتصال بالسحابة...';
         await Cloud.initAndSignIn(cfg, email, pass);
         state.cloudConnected = true;
         await Cloud.pushWorkspaceData(wid, t);
@@ -1790,7 +1822,10 @@
           if (rem && rem.students) { state.teachers[t.id] = { ...t, ...rem }; saveState(); renderApp(); }
         });
         saveState(); closeModal(); showToast('تم تفعيل المزامنة السحابية الموحّدة 🟢'); renderApp();
-      } catch (err) { showToast('خطأ: ' + (err.message || 'تأكد من بيانات Firebase')); }
+      } catch (err) {
+        errBox.className = 'phone-alert error';
+        errBox.textContent = 'فشل الاتصال: ' + (err.message || 'تأكد من الإيميل وكلمة المرور وتوفر الإنترنت');
+      }
     });
     document.getElementById('btnFbOff')?.addEventListener('click', async () => {
       await Cloud.signOutCloud(); state.cloudConnected = false; saveState(); closeModal(); renderApp();
