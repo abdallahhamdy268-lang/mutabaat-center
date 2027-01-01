@@ -73,10 +73,26 @@
   }
 
   async function pushWorkspaceData(workspaceId, payload) {
-    if (!fbDb || !workspaceId) return;
+    if (!fbDb || !workspaceId || !fbAuth || !fbAuth.currentUser) return;
     const wid = sanitizeWorkspaceId(workspaceId);
     const ref = fbDb.collection('workspaces').doc(wid);
-    await ref.set({ ...payload, updatedAt: Date.now() }, { merge: true });
+    const uid = fbAuth.currentUser.uid;
+    const d = { ...payload, updatedAt: Date.now() };
+    const isOwnerPush = !d.ownerUid || d.ownerUid === uid;
+    if (isOwnerPush) {
+      d.ownerUid = uid;
+      d.memberEmails = (d.assistants || [])
+        .filter(a => a && a.active !== false && a.email)
+        .map(a => String(a.email).trim().toLowerCase());
+    } else {
+      // السكرتير يرفع التعديلات المسموحة فقط دون لمس حقول المالك المحمية في Firestore Rules
+      delete d.ownerUid;
+      delete d.memberEmails;
+      delete d.ownerPin;
+      delete d.assistants;
+      delete d.monthPrices;
+    }
+    await ref.set(d, { merge: true });
   }
 
   async function signOutCloud() {

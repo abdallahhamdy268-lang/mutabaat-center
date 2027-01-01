@@ -159,6 +159,14 @@
     return Array.from(set);
   }
 
+  function getStudentRevisionPayment(teacher, studentId, revisionId) {
+    return (teacher && teacher.revisionPayments || []).find(p => p.studentId === studentId && p.revisionId === revisionId) || null;
+  }
+
+  function getStudentExtraPayment(teacher, studentId, date) {
+    return (teacher && teacher.extraPayments || []).find(p => p.studentId === studentId && p.date === date) || null;
+  }
+
   function getStudentBookletPayment(teacher, studentId, bookletId) {
     return (teacher && teacher.bookletPayments || []).find(bp => bp.studentId === studentId && bp.bookletId === bookletId) || null;
   }
@@ -193,6 +201,10 @@
       .filter(bp => bp.paidAt && bp.paidAt.slice(0, 7) === month)
       .reduce((sum, bp) => sum + (Number(bp.amount) || 0), 0);
 
+    const revisionCollected = (teacher && teacher.revisionPayments || [])
+      .filter(rp => rp.paidAt && rp.paidAt.slice(0, 7) === month)
+      .reduce((sum, rp) => sum + (Number(rp.amount) || 0), 0);
+
     const unpaidCount = students.length - paidCount;
     const rate = students.length ? Math.round((paidCount / students.length) * 100) : 0;
     return {
@@ -203,7 +215,8 @@
       collected,
       extraCollected,
       bookletsCollected,
-      totalCollected: collected + extraCollected + bookletsCollected,
+      revisionCollected,
+      totalCollected: collected + extraCollected + bookletsCollected + revisionCollected,
       rate
     };
   }
@@ -553,7 +566,7 @@
     MONTHS_AR, getLocalToday, getLocalMonth, formatMonthAr, formatDateAr, escHtml,
     normalizeEgyptPhone, validateEgyptPhone, checkParentPhoneGuard, buildWhatsAppUrl,
     renderTemplate, getGroupById, getStudentPaymentForMonth, enumerateMonths,
-    getGradesList, getStudentBookletPayment, getStudentMonthlyFee, getPaidAmount, getUnpaidMonthsForStudent, parseBulkStudentMatrix, parseBulkStudentText, computeMonthlySummary, isMakeupAttendance,
+    getGradesList, getStudentBookletPayment, getStudentRevisionPayment, getStudentExtraPayment, getStudentMonthlyFee, getPaidAmount, getUnpaidMonthsForStudent, parseBulkStudentMatrix, parseBulkStudentText, computeMonthlySummary, isMakeupAttendance,
     getSessionAbsents, getExamStats, getPreviousExamScore, generateNextCode,
     generateReceiptSerial, encodeCode128B, buildBarcodeSvg, buildQrSvg,
     playChime, generateReceiptPngDataUrl

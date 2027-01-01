@@ -1193,3 +1193,81 @@ bdi, .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
 [data-rush-pay],.rush-table button{min-height:46px}
 #late{position:fixed;inset:0;z-index:9999;overflow:auto;padding:24px 16px;background:var(--bg,#f3efe8);color:inherit}
 #late .btn{margin:4px}.late-row{border:1px solid #8884;border-radius:14px;padding:12px;margin:8px 0}
+
+.session-pill.rev-pill { border-style: dashed; border-color: #7C3AED; color: #6D28D9; }
+.session-pill.rev-pill.active { background: #6D28D9; color: #FFFFFF; border-color: #6D28D9; border-style: solid; }
+[data-mode="dark"] .session-pill.rev-pill { color: #C4B5FD; border-color: #8B5CF6; }
+
+/* ---- POLISHED V7.1 PIN LOCK SCREEN ---- */
+.login-gate {
+  background: radial-gradient(circle at 50% 0%, #24365e 0%, #0b1020 72%) !important;
+}
+.login-card {
+  background: #131c33 !important;
+  color: #ffffff !important;
+  border: 1.5px solid rgba(212, 167, 58, 0.55) !important;
+  border-radius: 28px !important;
+  padding: 28px 22px 24px !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55) !important;
+}
+.login-card .login-logo {
+  width: 74px !important;
+  height: 74px !important;
+  margin: 0 auto 14px !important;
+  border-radius: 20px !important;
+  border: 2px solid #d4a73a !important;
+  box-shadow: 0 8px 24px rgba(212, 167, 58, 0.25) !important;
+}
+.login-card .login-title { color: #f3d27a !important; margin: 0 0 6px !important; font-size: 22px !important; font-weight: 900 !important; }
+.login-card .login-sub { color: #c7d0e6 !important; margin: 0 0 18px !important; font-size: 13px !important; }
+.login-card .pin-dots { display: flex; justify-content: center; gap: 14px; margin-bottom: 10px; }
+.login-card .pin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #d4a73a; background: transparent; transition: all 0.16s; }
+.login-card .pin-dot.filled { background: #f3d27a; box-shadow: 0 0 12px rgba(243, 210, 122, 0.8); transform: scale(1.12); }
+.login-card .pin-err { min-height: 20px; color: #fca5a5; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.login-card .numpad {
+  display: grid;
+  grid-template-columns: repeat(3, 68px);
+  justify-content: center;
+  gap: 14px;
+  margin: 12px auto 18px;
+}
+.login-card .num-key {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 24px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.14s, color 0.14s;
+}
+.login-card .num-key.fn {
+  font-size: 15px;
+  font-weight: 800;
+  color: #f3d27a;
+  background: rgba(212, 167, 58, 0.10);
+  border-color: rgba(212, 167, 58, 0.30);
+}
+.login-card .num-key:active {
+  background: #d4a73a;
+  color: #0b1020;
+  transform: scale(0.93);
+}
+.btn-join-sec {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 14px;
+  border: 1px solid rgba(212, 167, 58, 0.45);
+  background: rgba(212, 167, 58, 0.12);
+  color: #f3d27a;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 8px 14px;
+}
+.btn-join-sec:active { background: rgba(212, 167, 58, 0.24); }
