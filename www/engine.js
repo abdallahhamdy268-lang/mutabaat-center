@@ -106,8 +106,17 @@
     return (teacher && teacher.groups || []).find(g => g.id === gid) || null;
   }
 
+  function getPaidAmount(teacher, studentId, month) {
+    return (teacher && teacher.payments || []).filter(p => p.studentId === studentId && p.month === month).reduce((a, p) => a + (Number(p.amount) || 0), 0);
+  }
   function getStudentPaymentForMonth(teacher, studentId, month) {
-    return (teacher && teacher.payments || []).find(p => p.studentId === studentId && p.month === month) || null;
+    const l = (teacher && teacher.payments || []).filter(p => p.studentId === studentId && p.month === month);
+    if (!l.length) return null;
+    const last = l[l.length - 1];
+    const st = teacher.students.find(x => x.id === studentId);
+    const special = st && (teacher.monthPrices || {})[st.groupId + '|' + month];
+    const need = last.due == null ? null : (special != null ? getStudentMonthlyFee(teacher, st, month) : last.due);
+    return need == null || getPaidAmount(teacher, studentId, month) >= need ? last : null;
   }
 
   function enumerateMonths(startYm, endYm) {
@@ -125,11 +134,13 @@
     return res;
   }
 
-  function getStudentMonthlyFee(teacher, student) {
+  function getStudentMonthlyFee(teacher, student, month) {
     if (student && student.customMonthlyFee !== '' && student.customMonthlyFee !== null && student.customMonthlyFee !== undefined && !Number.isNaN(Number(student.customMonthlyFee))) {
       return Math.max(0, Number(student.customMonthlyFee));
     }
     const grp = student ? getGroupById(teacher, student.groupId) : null;
+    const special = grp && month && (teacher.monthPrices || {})[grp.id + '|' + month];
+    if (special != null && special !== '' && special !== false) return Number(special);
     return grp ? Math.max(0, Number(grp.monthlyFee) || 0) : 0;
   }
 
@@ -137,10 +148,9 @@
     if (!teacher || !student || !upToMonth) return [];
     const start = student.joinedMonth || upToMonth;
     const months = enumerateMonths(start, upToMonth);
-    const fee = getStudentMonthlyFee(teacher, student);
     return months
       .filter(m => !getStudentPaymentForMonth(teacher, student.id, m))
-      .map(m => ({ month: m, label: formatMonthAr(m), fee }));
+      .map(m => ({ month: m, label: formatMonthAr(m), fee: Math.max(0, getStudentMonthlyFee(teacher, student, m) - getPaidAmount(teacher, student.id, m)) }));
   }
 
   function getGradesList(teacher) {
@@ -162,15 +172,16 @@
     let paidCount = 0;
     students.forEach(s => {
       const grp = getGroupById(teacher, s.groupId);
-      const fee = getStudentMonthlyFee(teacher, s);
+      const fee = getStudentMonthlyFee(teacher, s, month);
+      const got = getPaidAmount(teacher, s.id, month);
       const pay = getStudentPaymentForMonth(teacher, s.id, month);
       if (pay) {
-        const amt = Number(pay.amount) || 0;
-        collected += amt;
-        expected += amt;
+        collected += got;
+        expected += got;
         paidCount += 1;
       } else {
-        expected += fee;
+        collected += got;
+        expected += Math.max(fee, got);
       }
     });
     if (!groupFilter || groupFilter === 'all') (teacher.payments || []).forEach(p => { if (p.month === month && !teacher.students.some(s => s.id === p.studentId)) collected += Number(p.amount) || 0; });
@@ -542,7 +553,7 @@
     MONTHS_AR, getLocalToday, getLocalMonth, formatMonthAr, formatDateAr, escHtml,
     normalizeEgyptPhone, validateEgyptPhone, checkParentPhoneGuard, buildWhatsAppUrl,
     renderTemplate, getGroupById, getStudentPaymentForMonth, enumerateMonths,
-    getGradesList, getStudentBookletPayment, getStudentMonthlyFee, getUnpaidMonthsForStudent, parseBulkStudentMatrix, parseBulkStudentText, computeMonthlySummary, isMakeupAttendance,
+    getGradesList, getStudentBookletPayment, getStudentMonthlyFee, getPaidAmount, getUnpaidMonthsForStudent, parseBulkStudentMatrix, parseBulkStudentText, computeMonthlySummary, isMakeupAttendance,
     getSessionAbsents, getExamStats, getPreviousExamScore, generateNextCode,
     generateReceiptSerial, encodeCode128B, buildBarcodeSvg, buildQrSvg,
     playChime, generateReceiptPngDataUrl

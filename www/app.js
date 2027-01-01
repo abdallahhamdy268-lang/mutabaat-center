@@ -158,7 +158,7 @@
   }
 
   const KEYS = ['groups','students','attendance','payments','extraPayments','booklets','bookletPayments','exams','assistants','voided'];
-  const SCAL = ['name','shortName','subject','theme','customThemeColor','logoDataUrl','ownerPin','assistantCanSeeRevenue','templates'];
+  const SCAL = ['name','shortName','subject','theme','customThemeColor','logoDataUrl','ownerPin','assistantCanSeeRevenue','templates','monthPrices'];
   const body = r => JSON.stringify({ ...r, u: undefined });
   const scal = t => JSON.stringify(SCAL.map(k => t[k]));
   const snap = {};
@@ -199,14 +199,19 @@
   }
   function listenCloud(tid, wid) {
     Cloud.subscribeWorkspace(wid, rem => {
-      const m = mergeTeacher(state.teachers[tid], rem);
+      const m = mergeTeacher(state.teachers[tid], rem); m.id = tid; m.workspaceId = wid;
       state.teachers[tid] = m; takeSnap(m);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       if (sig(m) !== sig(rem)) Cloud.pushWorkspaceData(wid, m).catch(() => {});
       if (!/INPUT|TEXTAREA/.test(document.activeElement.tagName)) renderApp();
-    });
+    }, () => showToast('مفيش صلاحية للمساحة دي أو المزامنة وقفت'));
   }
 
+  function can(p) {
+    if (isOwner()) return true;
+    const a = (getTeacher().assistants || []).find(x => x.id === state.activeSession.assistantId);
+    return !!a && (a.perms?.[p] ?? (p !== 'rev' || !!getTeacher().assistantCanSeeRevenue));
+  }
   function isOwner() { return state.activeSession.role === 'owner'; }
   function currentActorName() { return isOwner() ? getTeacher().name : (state.activeSession.assistantName || 'مساعد'); }
 
@@ -272,10 +277,10 @@
   });
 
   function handleScannedCode(raw, fromHardware) {
-    const clean = String(raw || '').replace(/^#/, '').trim().toLowerCase();
+    const clean = String(raw || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/^#/, '').trim().toLowerCase();
     if (!clean) return;
     const t = getTeacher();
-    const s = t.students.find(x => x.code.toLowerCase() === clean) || t.students.find(x => x.name.toLowerCase().includes(clean));
+    const s = t.students.find(x => x.code.toLowerCase() === clean) || (/\d/.test(clean) ? null : t.students.find(x => x.name.toLowerCase().includes(clean)));
     if (!s) {
       E.playChime('error', state.muted);
       showToast(`لم يتم العثور على طالب بالكود: ${raw}`);
@@ -325,6 +330,7 @@
           <p class="login-sub">أدخل رمز PIN الخاص بك للدخول إلى مساحة عملك</p>
           <div class="pin-dots">${dots}</div>
           <div class="pin-err">${E.escHtml(ui.pinError)}</div>
+          <button type="button" class="btn btn-sm" id="btnJoin">أنا سكرتير: ربط جهازي</button>
           <div class="numpad">
             ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" class="num-key" data-pnum="${n}">${n}</button>`).join('')}
             <button type="button" class="num-key fn" data-pfn="clear">مسح</button>
@@ -339,7 +345,7 @@
       if (m) {
         state.activeSession = m;
         ui.locked = false; ui.pinBuffer = ''; ui.pinError = ''; ui.tab = 'home'; ui.activeStudentId = null; ui.activeSessionGroupId = '';
-        saveState(); E.playChime('success', state.muted); renderApp();
+        saveState(true); if (state.cloudConnected && Cloud.isReady()) listenCloud(m.teacherId, getTeacher().workspaceId || m.teacherId); E.playChime('success', state.muted); renderApp();
       } else {
         ui.pinError = 'رمز الدخول غير صحيح، حاول مرة أخرى'; ui.pinBuffer = '';
         E.playChime('error', state.muted); renderLoginGate();
@@ -492,7 +498,7 @@
     const isExtra = sessGid === 'extra';
     const sessGroup = !isExtra ? E.getGroupById(t, sessGid) : null;
     const ms = E.computeMonthlySummary(t, month, 'all');
-    const canSeeRev = isOwner() || t.assistantCanSeeRevenue;
+    const canSeeRev = can('rev');
 
     // Group-scoped attendance & absents!
     const groupStudents = isExtra ? t.students : t.students.filter(s => s.groupId === sessGid);
@@ -593,6 +599,12 @@
     const latestExamForSheet = latestExam;
     const rf = ui.rushFilter.trim().toLowerCase();
     const sheetStudents = groupStudents.filter(s => !rf || s.name.toLowerCase().includes(rf) || s.code.toLowerCase().includes(rf) || (s.parentPhone || '').includes(rf));
+    const today = E.getLocalToday(), ids = new Set(groupStudents.map(s => s.id));
+    const here = new Set(t.attendance.filter(a => a.date === today).map(a => a.studentId));
+    sheetStudents.sort((a, b) => here.has(a.id) - here.has(b.id));
+    const last = [...new Set(t.attendance.filter(a => ids.has(a.studentId) && a.date < today).map(a => a.date))].sort().slice(-2);
+    const gone = last.length < 2 ? [] : groupStudents.filter(s => (s.joinedMonth || '') <= last[0].slice(0, 7) && !t.attendance.some(a => a.studentId === s.id && last.includes(a.date)));
+    const rushInfo = `<div class="rush-count">حضر ${groupStudents.filter(s => here.has(s.id)).length} من ${groupStudents.length}</div>` + (gone.length ? `<div class="rush-warn">⚠️ غابوا آخر حصتين: ${gone.map(s => E.escHtml(s.name)).join('، ')}</div>` : '');
 
     const rushSheetHtml = `
       <section class="rush-sheet-wrap" id="tourRushSheet">
@@ -611,6 +623,7 @@
           </div>
         </div>
 
+        ${rushInfo}
         <div class="rush-table-scroll">
           <table class="rush-table">
             <thead>
@@ -870,6 +883,7 @@
         openReceiptModal(ex, s, `مذكرة: ${bk.title}`);
         return;
       }
+      if (!can('pay')) return showToast('التحصيل مش من صلاحياتك');
       if (Number(bk.price) > 0 && !confirm(`تحصيل ${bk.price} ج.م من ${s.name} — ${bk.title}؟`)) return;
       const bp = { id: 'bp_' + Date.now(), serial: E.generateReceiptSerial(t, TODAY), studentId: s.id, bookletId: bk.id, amount: bk.price, paidAt: TODAY, recordedBy: currentActorName() };
       t.bookletPayments.push(bp);
@@ -947,7 +961,7 @@
         studentId: active.id, date, amount: ui.extraSessionFee,
         title: ui.extraSessionTitle, paidAt: TODAY, recordedBy: currentActorName()
       };
-      t.extraPayments.push(ep);
+      if (can('pay')) t.extraPayments.push(ep);
       saveState(); E.playChime('success', state.muted); renderApp();
       openReceiptModal(ep, active, ep.title);
     });
@@ -1270,7 +1284,7 @@
      ========================================================================== */
   function renderPaymentsView() {
     const t = getTeacher();
-    const canSeeRev = isOwner() || t.assistantCanSeeRevenue;
+    const canSeeRev = can('rev');
     const m = ui.paymentsMonth;
     const ms = E.computeMonthlySummary(t, m, 'all');
     const pq = (ui.paymentsSearch || '').trim().toLowerCase();
@@ -1307,6 +1321,7 @@
             </div>
           </div>
           <input type="month" id="inputPayMonth" class="input" value="${E.escHtml(m)}" style="width:auto; min-height:42px; padding:6px 12px;" />
+          <button type="button" class="btn btn-primary btn-sm" id="btnLate">📋 المتأخرين</button>
         </div>
         ${groupRows.length ? `
           <div class="group-report-wrap">
@@ -1614,13 +1629,19 @@
   }
 
   function recordMonthlyPayment(studentId, month, amount) {
+    if (!can('pay')) { showToast('التحصيل مش من صلاحياتك'); return null; }
     const t = getTeacher();
     const ex = E.getStudentPaymentForMonth(t, studentId, month);
     if (ex) return ex;
     const who = t.students.find(x => x.id === studentId);
-    if (!confirm(`تحصيل ${amount} ج.م من ${who.name}\nاشتراك ${E.formatMonthAr(month)}؟`)) return null;
+    const due = E.getStudentMonthlyFee(t, who, month);
+    const left = Math.max(0, due - E.getPaidAmount(t, studentId, month));
+    const ans = prompt(`${who.name} — ${E.formatMonthAr(month)}\nالمطلوب: ${left} ج.م. اكتب المبلغ المدفوع:`, left);
+    if (ans === null) return null;
+    amount = Number(ans.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    if (!(amount >= 0 && amount <= left) || (amount === 0 && left > 0)) { showToast('مبلغ غير صحيح'); return null; }
     const pay = {
-      id: 'pay_' + Date.now(), serial: E.generateReceiptSerial(t, TODAY),
+      id: 'pay_' + Date.now(), due, serial: E.generateReceiptSerial(t, TODAY),
       studentId, month, amount: Number(amount) || 0,
       paidAt: TODAY, recordedBy: currentActorName()
     };
@@ -2019,7 +2040,7 @@
           customMonthlyFee: r.customMonthlyFee,
           note: r.note || ''
         };
-        t.students.push(stu);
+        if (can('stu')) t.students.push(stu);
         added++;
       });
       ui.activeSessionGroupId = gid;
@@ -2041,7 +2062,7 @@
       msgEl.className = guard.warning ? 'phone-alert warn' : 'phone-alert';
       msgEl.textContent = guard.warning || '';
       const gid = document.getElementById('bulkGroupSel').value;
-      t.students.push({
+      if (can('stu')) t.students.push({
         id: 'stu_' + Date.now() + '_' + rapAdded,
         name: nm, phone: '', parentPhone: ph, parentVerified: true,
         code: E.generateNextCode(t), joinedMonth: THIS_MONTH, groupId: gid,
@@ -2058,6 +2079,7 @@
   }
 
   function openStudentFormModal(sid) {
+    if (!can('stu')) return showToast('الطلاب مش من صلاحياتك');
     const t = getTeacher();
     if (!sid && !t.groups.length) {
       showToast('أضف أول مجموعة أولاً قبل إضافة الطلاب');
@@ -2122,7 +2144,7 @@
         })(),
         note: document.getElementById('fSNote').value.trim()
       };
-      if (ed) Object.assign(ed, obj); else t.students.push(obj);
+      if (ed) Object.assign(ed, obj); else if (can('stu')) t.students.push(obj);
       ui.selectedStudentId = obj.id; ui.activeStudentId = obj.id;
       saveState(); closeModal(); showToast(ed ? 'تم تحديث بيانات الطالب ✓' : 'تمت إضافة الطالب ✓'); renderApp();
     });
@@ -2188,7 +2210,7 @@
       <div class="list-stack" style="margin-bottom:14px;">
         ${(t.assistants || []).map(a => `
           <div class="item-row">
-            <div class="item-info"><div class="item-name">${E.escHtml(a.name)}</div><div class="item-meta"><span>PIN: ${E.escHtml(a.pin)}</span><span>${E.escHtml(a.email)}</span></div></div>
+            <div class="item-info"><div class="item-name">${E.escHtml(a.name)}</div><div class="item-meta"><span>PIN: ${E.escHtml(a.pin)}</span><span>${E.escHtml(a.email)}</span></div>${[['pay','تحصيل'],['stu','طلاب'],['rev','إيرادات']].map(([k,l]) => `<label><input type="checkbox" data-perm="${k}" data-a="${a.id}" ${(a.perms?.[k] ?? k !== 'rev') ? 'checked' : ''}/> ${l}</label> `).join('')}</div>
             <button type="button" class="btn btn-danger-outline btn-sm" data-del-asst="${a.id}">إزالة</button>
           </div>
         `).join('') || `<div class="empty-state" style="padding:14px;">لا يوجد مساعدون بعد.</div>`}
@@ -2202,12 +2224,16 @@
         <button type="submit" class="btn btn-primary" style="width:100%;">إضافة سكرتير</button>
       </form>
     `);
+    document.querySelectorAll('[data-perm]').forEach(c => c.addEventListener('change', () => { const a = t.assistants.find(x => x.id === c.dataset.a); a.perms = { pay: true, stu: true, rev: false, ...a.perms, [c.dataset.perm]: c.checked }; saveState(); }));
+    document.getElementById('asstForm').insertAdjacentHTML('beforebegin', `<p>معرّف المساحة: <b>${E.escHtml(t.workspaceId)}</b></p>`);
     document.querySelectorAll('[data-del-asst]').forEach(b => b.addEventListener('click', () => {
       t.assistants = t.assistants.filter(x => x.id !== b.getAttribute('data-del-asst'));
       saveState(); openAssistantsModal();
     }));
     document.getElementById('asstForm').addEventListener('submit', (e) => {
       e.preventDefault();
+      const np = document.getElementById('fAP').value.trim();
+      if (!/^\d{4}$/.test(np) || matchPinAccount(np)) return showToast('اختار PIN من 4 أرقام ومش مستخدم');
       t.assistants.push({ id: 'asst_' + Date.now(), name: document.getElementById('fAN').value.trim(), email: document.getElementById('fAE').value.trim().toLowerCase(), pin: document.getElementById('fAP').value.replace(/\D/g, '').slice(0, 4) || '2222', active: true });
       saveState(); showToast('تمت إضافة المساعد ✓'); openAssistantsModal();
     });
@@ -2473,6 +2499,44 @@
 
   window.addEventListener('online', () => { if (state.cloudConnected && !Cloud.isReady()) location.reload(); else renderApp(); });
   window.addEventListener('offline', () => renderApp());
+  function showLate() {
+    const t = getTeacher(), h = E.escHtml, m = document.getElementById('inputPayMonth')?.value || THIS_MONTH;
+    document.getElementById('late')?.remove();
+    const rows = t.students.map(s => ({ s, u: E.getUnpaidMonthsForStudent(t, s, THIS_MONTH).filter(x => x.fee > 0) })).filter(r => r.u.length);
+    const d = document.createElement('div'); d.id = 'late';
+    d.innerHTML = `<button class="btn" data-l="x">✕ إغلاق</button><h2>المتأخرين (${rows.length})</h2>
+      ${isOwner() ? `<button class="btn btn-sm" data-l="join">حساب الطلاب من شهر سابق</button>` : ''}
+      ${(isOwner() ? t.groups : []).map(g => `<button class="btn btn-sm" data-l="price" data-g="${g.id}">سعر مخصوص ${h(E.formatMonthAr(m))} — ${h(g.name)}</button>`).join('')}
+      ${rows.map(({ s, u }) => `<div class="late-row"><b>${h(s.name)}</b><div>${u.map(x => `${h(x.label)}: ${x.fee}`).join(' • ')}</div><div>الإجمالي: ${u.reduce((a, x) => a + x.fee, 0)} ج.م</div><button class="btn btn-sm" data-l="wa" data-s="${s.id}">واتساب</button></div>`).join('') || '<p>مفيش متأخرين ✓</p>'}`;
+    d.onclick = e => {
+      const b = e.target.closest('[data-l]'); if (!b) return;
+      const a = b.dataset.l;
+      if (a === 'x') return d.remove();
+      if (a === 'wa') { const s = t.students.find(x => x.id === b.dataset.s); const u = E.getUnpaidMonthsForStudent(t, s, THIS_MONTH).filter(x => x.fee > 0); return openWA(s.parentPhone, `ولي أمر الطالب/ ${s.name} المحترم، تذكير ودي بالمتبقي: ${u.map(x => `${x.label} (${x.fee} ج.م)`).join('، ')}`); }
+      if (a === 'price') { const v = prompt('سعر هذا الشهر للمجموعة (اتركه فارغاً للسعر العادي)'); if (v === null) return; t.monthPrices = { ...t.monthPrices, [b.dataset.g + '|' + m]: v.trim() === '' || !(Number(v) >= 0) ? '' : Number(v) }; }
+      if (a === 'join') { const [y, mo] = THIS_MONTH.split('-').map(Number); const v = prompt('احسب المصاريف على كل الطلاب بداية من شهر:', mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v || '')) return; t.students.forEach(s => { if (!s.joinedMonth || s.joinedMonth > v) s.joinedMonth = v; }); }
+      saveState(); renderApp(); showLate();
+    };
+    document.body.appendChild(d);
+  }
+  document.addEventListener('click', e => { if (e.target.closest('#btnLate')) showLate(); });
+
+  document.addEventListener('click', async e => {
+    if (!e.target.closest('#btnJoin')) return;
+    const wid = (prompt('معرّف مساحة المدرس') || '').trim().toLowerCase(), email = wid && prompt('إيميلك'), pass = email && prompt('كلمة السر');
+    if (!pass) return;
+    try {
+      await Cloud.initAndSignIn(JSON.parse(state.firebaseConfigText?.trim() || DEFAULT_FB_CONFIG), email.trim(), pass);
+      const rem = await Cloud.fetchWorkspaceData(wid);
+      if (!rem) throw new Error('المساحة مش موجودة');
+      const tid = Object.keys(state.teachers).find(k => state.teachers[k].workspaceId === wid) || 'ws_' + wid;
+      const m = state.teachers[tid] ? mergeTeacher(state.teachers[tid], rem) : rem;
+      m.id = tid; m.workspaceId = wid; state.teachers[tid] = m; takeSnap(m);
+      state.cloudConnected = true; state.activeSession.teacherId = tid; saveState(true);
+      listenCloud(tid, wid); showToast('تم الربط ✓ اكتب الـ PIN بتاعك');
+    } catch (err) { showToast('تعذر الربط: ' + err.message); }
+  });
+
   // Auto-reconnect Firebase silently if already signed in on this device
   if (state.cloudConnected && Cloud && typeof Cloud.restoreSession === 'function') {
     (async () => {

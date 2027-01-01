@@ -1,7 +1,7 @@
-const CACHE = 'mutabaat-center-v6-7';
+const CACHE = 'mutabaat-center-v6-9';
 const ASSETS = [
-  './', './index.html', './styles.css?v=6.7', './engine.js?v=6.7',
-  './firebase-sync.js?v=6.7', './app.js?v=6.7', './manifest.json', './icon-512.png', './lib/qrcode.min.js', './lib/html5-qrcode.min.js', './lib/xlsx.full.min.js', './lib/firebase-app-compat.js', './lib/firebase-auth-compat.js', './lib/firebase-firestore-compat.js'
+  './', './index.html', './styles.css?v=6.8', './engine.js?v=6.8',
+  './firebase-sync.js?v=6.8', './app.js?v=6.8', './manifest.json', './icon-512.png', './lib/qrcode.min.js', './lib/html5-qrcode.min.js', './lib/xlsx.full.min.js', './lib/firebase-app-compat.js', './lib/firebase-auth-compat.js', './lib/firebase-firestore-compat.js'
 ];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

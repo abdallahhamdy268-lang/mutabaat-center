@@ -1182,3 +1182,14 @@ bdi, .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
   background: transparent;
   cursor: pointer;
 }
+
+.login-gate{background:radial-gradient(circle at 50% 0,#27365c,#0b1020 70%)}
+.login-card{background:#141c33;color:#fff;border:1px solid #d4a73a;border-radius:28px;box-shadow:0 20px 60px #0008}
+.login-card .login-title{color:#f0cd72}.login-card .login-sub{color:#c7cde0}
+.login-card .pin-dot{border:2px solid #d4a73a}.login-card .pin-dot.filled{background:#f0cd72;box-shadow:0 0 12px #f0cd72}
+.login-card [data-pnum]{width:68px;height:68px;border-radius:50%;justify-self:center;background:#ffffff12;color:#fff;border:1px solid #ffffff22;font-size:24px}
+.login-card [data-pnum]:active{background:#d4a73a;color:#0b1020;transform:scale(.94)}
+.rush-count{font-size:20px;font-weight:800;margin:8px 0}.rush-warn{background:#fff3cd;color:#7a4b00;border-radius:12px;padding:10px;margin-bottom:8px}
+[data-rush-pay],.rush-table button{min-height:46px}
+#late{position:fixed;inset:0;z-index:9999;overflow:auto;padding:24px 16px;background:var(--bg,#f3efe8);color:inherit}
+#late .btn{margin:4px}.late-row{border:1px solid #8884;border-radius:14px;padding:12px;margin:8px 0}
