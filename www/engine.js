@@ -135,19 +135,29 @@
   }
 
   function getStudentMonthlyFee(teacher, student, month) {
-    if (student && student.customMonthlyFee !== '' && student.customMonthlyFee !== null && student.customMonthlyFee !== undefined && !Number.isNaN(Number(student.customMonthlyFee))) {
-      return Math.max(0, Number(student.customMonthlyFee));
-    }
     const grp = student ? getGroupById(teacher, student.groupId) : null;
-    const special = grp && month && (teacher.monthPrices || {})[grp.id + '|' + month];
-    if (special != null && special !== '' && special !== false) return Number(special);
+    const rawSpecial = grp && month && (teacher.monthPrices || {})[grp.id + '|' + month];
+    const hasSpecial = rawSpecial !== undefined && rawSpecial !== null && rawSpecial !== '' && rawSpecial !== false;
+    const specialFee = hasSpecial ? Math.max(0, Number(rawSpecial) || 0) : null;
+    if (student && student.customMonthlyFee !== '' && student.customMonthlyFee !== null && student.customMonthlyFee !== undefined && !Number.isNaN(Number(student.customMonthlyFee))) {
+      const customFee = Math.max(0, Number(student.customMonthlyFee));
+      if (customFee === 0) return 0;
+      return specialFee !== null ? Math.min(customFee, specialFee) : customFee;
+    }
+    if (specialFee !== null) return specialFee;
     return grp ? Math.max(0, Number(grp.monthlyFee) || 0) : 0;
   }
 
   function getUnpaidMonthsForStudent(teacher, student, upToMonth) {
     if (!teacher || !student || !upToMonth) return [];
     const start = student.joinedMonth || upToMonth;
-    const months = enumerateMonths(start, upToMonth);
+    let end = upToMonth;
+    if (student.archived) {
+      if (!student.archivedMonth) return [];
+      if (student.archivedMonth < end) end = student.archivedMonth;
+      if (end < start) return [];
+    }
+    const months = enumerateMonths(start, end);
     return months
       .filter(m => !getStudentPaymentForMonth(teacher, student.id, m))
       .map(m => ({ month: m, label: formatMonthAr(m), fee: Math.max(0, getStudentMonthlyFee(teacher, student, m) - getPaidAmount(teacher, student.id, m)) }));
@@ -179,9 +189,12 @@
   }
 
   function computeMonthlySummary(teacher, month, groupFilter) {
-    const students = (teacher && teacher.students || []).filter(s =>
-      (!groupFilter || groupFilter === 'all' || s.groupId === groupFilter) && (!s.joinedMonth || s.joinedMonth <= month || getStudentPaymentForMonth(teacher, s.id, month))
-    );
+    const students = (teacher && teacher.students || []).filter(s => {
+      if (groupFilter && groupFilter !== 'all' && s.groupId !== groupFilter) return false;
+      const hasPaid = !!getStudentPaymentForMonth(teacher, s.id, month);
+      if (s.archived && !hasPaid && (!s.archivedMonth || month > s.archivedMonth)) return false;
+      return !s.joinedMonth || s.joinedMonth <= month || hasPaid;
+    });
     let expected = 0;
     let collected = 0;
     let paidCount = 0;
@@ -235,6 +248,137 @@
     const a = new Date(ymdA + 'T00:00:00');
     const b = new Date(ymdB + 'T00:00:00');
     return Math.abs(Math.round((a - b) / 86400000));
+  }
+
+
+  function computeDailyCashbox(teacher, date) {
+    const d = date || getLocalToday();
+    const byCollector = {};
+    const entries = [];
+    const stuName = (sid) => {
+      const s = (teacher && teacher.students || []).find(x => x.id === sid);
+      return s ? s.name : 'طالب محذوف';
+    };
+    const addEntry = (cat, amount, actor, meta) => {
+      const val = Number(amount) || 0;
+      const name = (actor && String(actor).trim()) || 'المدرس';
+      if (!byCollector[name]) byCollector[name] = { name, total: 0, count: 0, monthly: 0, booklets: 0, revisions: 0, extra: 0 };
+      byCollector[name][cat] += val;
+      byCollector[name].total += val;
+      byCollector[name].count += 1;
+      entries.push({ cat, amount: val, recordedBy: name, ...meta });
+    };
+    let monthly = 0, booklets = 0, revisions = 0, extra = 0, count = 0;
+    (teacher && teacher.payments || []).filter(p => p.paidAt === d).forEach(p => {
+      const v = Number(p.amount) || 0; monthly += v; count++;
+      addEntry('monthly', v, p.recordedBy, {
+        kind: 'payments', id: p.id, studentId: p.studentId,
+        studentName: stuName(p.studentId),
+        label: 'اشتراك ' + formatMonthAr(p.month || d.slice(0, 7))
+      });
+    });
+    (teacher && teacher.bookletPayments || []).filter(p => p.paidAt === d).forEach(p => {
+      const v = Number(p.amount) || 0; booklets += v; count++;
+      const bk = (teacher.booklets || []).find(b => b.id === p.bookletId);
+      addEntry('booklets', v, p.recordedBy, {
+        kind: 'bookletPayments', id: p.id, studentId: p.studentId,
+        studentName: stuName(p.studentId),
+        label: 'مذكرة: ' + (bk ? bk.title : (p.title || 'مذكرة'))
+      });
+    });
+    (teacher && teacher.revisionPayments || []).filter(p => p.paidAt === d).forEach(p => {
+      const v = Number(p.amount) || 0; revisions += v; count++;
+      const rv = (teacher.revisions || []).find(r => r.id === p.revisionId);
+      addEntry('revisions', v, p.recordedBy, {
+        kind: 'revisionPayments', id: p.id, studentId: p.studentId,
+        studentName: stuName(p.studentId),
+        label: 'مراجعة: ' + (rv ? rv.title : 'مراجعة')
+      });
+    });
+    (teacher && teacher.revisionGuests || []).filter(g => (g.paidAt || '').slice(0, 10) === d).forEach(g => {
+      const v = Number(g.amount) || 0; revisions += v; count++;
+      const rv = (teacher.revisions || []).find(r => r.id === g.revisionId);
+      addEntry('revisions', v, g.recordedBy, {
+        kind: 'revisionGuests', id: g.id, studentId: null,
+        studentName: (g.name || 'ضيف مراجعة') + ' (ضيف)',
+        label: 'مراجعة خارجي: ' + (rv ? rv.title : 'مراجعة')
+      });
+    });
+    (teacher && teacher.extraPayments || []).filter(p => (p.paidAt || p.date) === d).forEach(p => {
+      const v = Number(p.amount) || 0; extra += v; count++;
+      addEntry('extra', v, p.recordedBy, {
+        kind: 'extraPayments', id: p.id, studentId: p.studentId,
+        studentName: stuName(p.studentId),
+        label: 'حصة إضافية: ' + (p.title || 'حصة إضافية')
+      });
+    });
+    return {
+      date: d, monthly, booklets, revisions, extra,
+      grandTotal: monthly + booklets + revisions + extra,
+      count,
+      collectors: Object.values(byCollector).sort((a, b) => b.total - a.total),
+      entries
+    };
+  }
+
+  function computeStudentParentReport(teacher, studentId, targetMonth) {
+    const s = (teacher && teacher.students || []).find(x => x.id === studentId);
+    if (!s) return null;
+    const g = getGroupById(teacher, s.groupId);
+    const m = targetMonth || getLocalMonth();
+    const attAll = (teacher.attendance || []).filter(a => a.studentId === s.id);
+    const attMonth = attAll.filter(a => (a.date || '').slice(0, 7) === m);
+    const presentCount = attMonth.filter(a => a.status === 'present').length;
+    const absentCount = attMonth.filter(a => a.status === 'absent').length;
+    const totalAtt = presentCount + absentCount;
+    const attRate = totalAtt ? Math.round((presentCount / totalAtt) * 100) : null;
+    const recentAtt = attAll.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 6);
+
+    const examRows = [];
+    (teacher.exams || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).forEach(ex => {
+      const raw = ex.scores ? ex.scores[s.id] : undefined;
+      if (raw !== undefined && raw !== null && raw !== '') {
+        const sc = Number(raw);
+        const mx = Number(ex.maxScore) || 1;
+        examRows.push({
+          title: ex.title,
+          date: ex.date || '',
+          score: sc,
+          maxScore: mx,
+          pct: Math.round((sc / mx) * 100)
+        });
+      }
+    });
+    const avgExamPct = examRows.length ? Math.round(examRows.reduce((a, r) => a + r.pct, 0) / examRows.length) : null;
+
+    const monthFee = getStudentMonthlyFee(teacher, s, m);
+    const paidThisMonth = getPaidAmount(teacher, s.id, m);
+    const remThisMonth = Math.max(0, monthFee - paidThisMonth);
+    const unpaidMonths = getUnpaidMonthsForStudent(teacher, s, m).filter(u => u.fee > 0);
+    const bookletsBought = (teacher.bookletPayments || [])
+      .filter(bp => bp.studentId === s.id)
+      .map(bp => {
+        const bk = (teacher.booklets || []).find(b => b.id === bp.bookletId);
+        return { title: bk ? bk.title : 'مذكرة', amount: Number(bp.amount) || 0, paidAt: bp.paidAt || '' };
+      });
+
+    return {
+      student: s,
+      group: g,
+      month: m,
+      presentCount,
+      absentCount,
+      totalAtt,
+      attRate,
+      recentAtt,
+      examRows,
+      avgExamPct,
+      monthFee,
+      paidThisMonth,
+      remThisMonth,
+      unpaidMonths,
+      bookletsBought
+    };
   }
 
   function isMakeupAttendance(student, sessionGroupId) {
@@ -576,7 +720,7 @@
     MONTHS_AR, getLocalToday, getLocalMonth, formatMonthAr, formatDateAr, escHtml,
     normalizeEgyptPhone, validateEgyptPhone, checkParentPhoneGuard, buildWhatsAppUrl,
     renderTemplate, getGroupById, getStudentPaymentForMonth, enumerateMonths,
-    getGradesList, getStudentBookletPayment, getBookletsForGrade, getStudentRevisionPayment, getStudentExtraPayment, getStudentMonthlyFee, getPaidAmount, getUnpaidMonthsForStudent, parseBulkStudentMatrix, parseBulkStudentText, computeMonthlySummary, isMakeupAttendance,
+    getGradesList, getStudentBookletPayment, getBookletsForGrade, getStudentRevisionPayment, getStudentExtraPayment, getStudentMonthlyFee, getPaidAmount, getUnpaidMonthsForStudent, parseBulkStudentMatrix, parseBulkStudentText, computeMonthlySummary, computeDailyCashbox, computeStudentParentReport, isMakeupAttendance,
     getSessionAbsents, getExamStats, getPreviousExamScore, generateNextCode,
     generateReceiptSerial, encodeCode128B, buildBarcodeSvg, buildQrSvg,
     playChime, generateReceiptPngDataUrl

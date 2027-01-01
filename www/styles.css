@@ -1340,3 +1340,199 @@ bdi, .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
 .late-months-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .late-month-pill { background: var(--surface-2); border: 1px solid var(--border); font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 8px; color: var(--text); }
 .late-stu-actions { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 6px; border-top: 1px dashed var(--border); }
+
+/* === V8.1 Executive Receipt, Express 1-Tap & Month Prices UI === */
+.express-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.express-toggle-btn.on {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: var(--success);
+  color: var(--success);
+}
+.thermal-preview.receipt-exec {
+  background: #FFFFFF;
+  color: #0F172A;
+  border: 1px solid #E2E8F0;
+  border-radius: 18px;
+  padding: 0;
+  max-width: 360px;
+  margin: 0 auto;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.10);
+}
+.receipt-banner {
+  background: linear-gradient(135deg, var(--hero-bg, #141B2D), var(--hero-bg-2, #1E3A5F));
+  color: #FFFFFF;
+  text-align: center;
+  padding: 18px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.receipt-logo-wrap {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid rgba(251, 191, 36, 0.7);
+  background: #fff;
+  margin-bottom: 2px;
+}
+.receipt-teacher-name {
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.35;
+}
+.receipt-teacher-sub {
+  font-size: 12px;
+  opacity: 0.88;
+}
+.receipt-serial-pill {
+  margin-top: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #FDE68A;
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.receipt-amount-hero {
+  background: #ECFDF5;
+  border-bottom: 1px dashed #A7F3D0;
+  padding: 14px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.receipt-paid-badge {
+  font-size: 12px;
+  font-weight: 800;
+  color: #047857;
+}
+.receipt-amount-val {
+  font-size: 26px;
+  font-weight: 900;
+  color: #065F46;
+  line-height: 1.2;
+}
+.receipt-amount-val span {
+  font-size: 14px;
+  font-weight: 700;
+}
+.receipt-rows {
+  padding: 10px 16px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.receipt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 4px;
+  border-bottom: 1px solid #F1F5F9;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.receipt-row:last-child {
+  border-bottom: none;
+}
+.receipt-row .r-lbl {
+  color: #64748B;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.receipt-row .r-val {
+  color: #0F172A;
+  font-weight: 800;
+  text-align: left;
+  word-break: break-word;
+}
+.receipt-foot-note {
+  text-align: center;
+  font-size: 11px;
+  color: #64748B;
+  background: #F8FAFC;
+  border-top: 1px dashed #CBD5E1;
+  padding: 10px 12px;
+  font-weight: 700;
+}
+.mp-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+/* === V8.2 Toast Undo & Daily Cashbox Styles === */
+#toast { display: inline-flex; align-items: center; gap: 10px; }
+.toast-undo-btn { background: rgba(255, 255, 255, 0.22); color: #FDE68A; border: 1px solid rgba(253, 230, 138, 0.55); border-radius: 999px; padding: 3px 10px; font-family: inherit; font-size: 12px; font-weight: 900; cursor: pointer; }
+.cashbox-hero { background: linear-gradient(135deg, var(--hero-bg, #141B2D), var(--hero-bg-2, #1E3A5F)); color: #fff; border-radius: 16px; padding: 16px; text-align: center; }
+.cashbox-pills { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.cashbox-pills span { background: rgba(255, 255, 255, 0.14); font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+.collector-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+
+
+/* ===== V8.3: Undo Import Bar, TX Audit Rows & Parent Report Card ===== */
+.undo-batch-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; margin-bottom: 12px; border-radius: 14px;
+  background: var(--warning-bg); border: 1px dashed var(--warning); color: var(--text);
+}
+.undo-batch-bar strong { display: block; font-size: 13px; color: var(--warning); }
+.undo-batch-bar span { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+.tx-audit-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 11px; border-radius: 12px;
+  background: var(--bg); border: 1px solid var(--border);
+}
+
+.parent-rep-card {
+  border-radius: 16px; overflow: hidden; border: 1px solid var(--border); background: var(--surface);
+}
+.parent-rep-head {
+  display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+  background: linear-gradient(135deg, var(--primary), var(--primary-dark, #132844)); color: #fff;
+}
+.parent-rep-body { padding: 14px 16px; }
+.parent-rep-stu { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px dashed var(--border); }
+.parent-rep-stu strong { display: block; font-size: 16px; font-weight: 900; }
+.parent-rep-stu span { font-size: 12px; color: var(--text-muted); }
+.parent-rep-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.pr-kpi {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+  padding: 8px 6px; text-align: center;
+}
+.pr-kpi span { display: block; font-size: 11px; color: var(--text-muted); }
+.pr-kpi strong { display: block; font-size: 15px; font-weight: 900; margin-top: 2px; }
+.pr-sec { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.pr-sec-title { font-size: 12px; font-weight: 900; color: var(--primary); margin-bottom: 6px; }
+.pr-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  font-size: 12.5px; padding: 4px 0;
+}
+.pr-row span { color: var(--text-muted); }
