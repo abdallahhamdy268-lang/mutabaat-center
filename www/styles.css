@@ -1271,3 +1271,72 @@ bdi, .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
   padding: 8px 14px;
 }
 .btn-join-sec:active { background: rgba(212, 167, 58, 0.24); }
+
+/* === V7.2 Fast Revision Walk-In Guest Registration === */
+.rev-quick-box {
+  background: var(--accent-soft);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rev-quick-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rev-quick-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.rev-guest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+.rev-guest-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+.rev-guest-badge {
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+/* === V8.0 Executive Collection & Overdue Ledger UI === */
+.collect-card { display: flex; flex-direction: column; gap: 12px; }
+.collect-stu-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
+.collect-badge { background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.collect-title-bar { font-size: 14px; font-weight: 900; color: var(--text); padding: 8px 12px; border-right: 4px solid var(--accent); background: var(--bg); border-radius: 8px; }
+.late-kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.late-kpi-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.late-kpi-label { font-size: 12px; color: var(--text-muted); font-weight: 700; }
+.late-kpi-val { font-size: 20px; font-weight: 900; }
+.late-tools-box { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.late-cards-list { display: flex; flex-direction: column; gap: 10px; max-height: 48vh; overflow-y: auto; padding-left: 2px; }
+.late-stu-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+.late-stu-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.late-total-pill { background: rgba(220, 38, 38, 0.12); color: var(--danger); font-size: 13px; font-weight: 900; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.late-months-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.late-month-pill { background: var(--surface-2); border: 1px solid var(--border); font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 8px; color: var(--text); }
+.late-stu-actions { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 6px; border-top: 1px dashed var(--border); }

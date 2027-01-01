@@ -171,6 +171,13 @@
     return (teacher && teacher.bookletPayments || []).find(bp => bp.studentId === studentId && bp.bookletId === bookletId) || null;
   }
 
+  function getBookletsForGrade(teacher, grade) {
+    const all = (teacher && teacher.booklets) || [];
+    if (!grade || grade === 'all') return all;
+    const gNorm = String(grade).trim();
+    return all.filter(b => !b.grade || b.grade === 'all' || String(b.grade).trim() === gNorm);
+  }
+
   function computeMonthlySummary(teacher, month, groupFilter) {
     const students = (teacher && teacher.students || []).filter(s =>
       (!groupFilter || groupFilter === 'all' || s.groupId === groupFilter) && (!s.joinedMonth || s.joinedMonth <= month || getStudentPaymentForMonth(teacher, s.id, month))
@@ -198,7 +205,10 @@
       .reduce((sum, ep) => sum + (Number(ep.amount) || 0), 0);
 
     const bookletsCollected = (teacher && teacher.bookletPayments || [])
-      .filter(bp => bp.paidAt && bp.paidAt.slice(0, 7) === month)
+      .filter(bp => {
+        const bm = bp.month || (bp.paidAt ? bp.paidAt.slice(0, 7) : '');
+        return bm === month;
+      })
       .reduce((sum, bp) => sum + (Number(bp.amount) || 0), 0);
 
     const revisionCollected = (teacher && teacher.revisionPayments || [])
@@ -566,7 +576,7 @@
     MONTHS_AR, getLocalToday, getLocalMonth, formatMonthAr, formatDateAr, escHtml,
     normalizeEgyptPhone, validateEgyptPhone, checkParentPhoneGuard, buildWhatsAppUrl,
     renderTemplate, getGroupById, getStudentPaymentForMonth, enumerateMonths,
-    getGradesList, getStudentBookletPayment, getStudentRevisionPayment, getStudentExtraPayment, getStudentMonthlyFee, getPaidAmount, getUnpaidMonthsForStudent, parseBulkStudentMatrix, parseBulkStudentText, computeMonthlySummary, isMakeupAttendance,
+    getGradesList, getStudentBookletPayment, getBookletsForGrade, getStudentRevisionPayment, getStudentExtraPayment, getStudentMonthlyFee, getPaidAmount, getUnpaidMonthsForStudent, parseBulkStudentMatrix, parseBulkStudentText, computeMonthlySummary, isMakeupAttendance,
     getSessionAbsents, getExamStats, getPreviousExamScore, generateNextCode,
     generateReceiptSerial, encodeCode128B, buildBarcodeSvg, buildQrSvg,
     playChime, generateReceiptPngDataUrl
