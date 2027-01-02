@@ -192,7 +192,7 @@
     const students = (teacher && teacher.students || []).filter(s => {
       if (groupFilter && groupFilter !== 'all' && s.groupId !== groupFilter) return false;
       const hasPaid = !!getStudentPaymentForMonth(teacher, s.id, month);
-      if (s.archived && !hasPaid && (!s.archivedMonth || month > s.archivedMonth)) return false;
+      if (s.archived && !hasPaid) return false;
       return !s.joinedMonth || s.joinedMonth <= month || hasPaid;
     });
     let expected = 0;

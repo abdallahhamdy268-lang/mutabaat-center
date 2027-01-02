@@ -1,4 +1,4 @@
-const CACHE = 'mutabaat-center-v9-2';
+const CACHE = 'mutabaat-center-v9-5';
 const ASSETS = [
   './', './index.html', './styles.css?v=7.1', './engine.js?v=7.1',
   './firebase-sync.js?v=7.1', './app.js?v=7.1', './manifest.json', './icon-512.png', './lib/qrcode.min.js', './lib/html5-qrcode.min.js', './lib/xlsx.full.min.js', './lib/firebase-app-compat.js', './lib/firebase-auth-compat.js', './lib/firebase-firestore-compat.js'
