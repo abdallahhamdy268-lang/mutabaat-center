@@ -403,6 +403,7 @@
             </nav>
 
             <div class="top-controls">
+              <button type="button" class="circle-btn" id="btnZoomCycle" title="تكبير وتصغير الشاشة" style="font-size:11px; font-weight:900;">${ui.zoomPct || 100}%</button>
               <button type="button" class="circle-btn help-pulse" id="btnStartTour" title="جولة تعليمات تفاعلية على الأيقونات">${ICONS.help}</button>
               <button type="button" class="circle-btn" id="btnToggleMode" title="الوضع الليلي / النهاري">${state.mode === 'dark' ? ICONS.sun : ICONS.moon}</button>
               <button type="button" class="circle-btn" id="btnLockApp" title="قفل الشاشة / تبديل المستخدم بـ PIN">${ICONS.lock}</button>
@@ -3212,6 +3213,53 @@
 
   document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
   document.getElementById('modalBackdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeModal(); });
+
+  // === V8.5: Reliable Zoom (Button + 2-Finger Pinch-to-Zoom for Android APK & Web) ===
+  function applyAppZoom(pct, silent) {
+    const clamped = Math.max(75, Math.min(165, Math.round(pct / 5) * 5));
+    ui.zoomPct = clamped;
+    document.documentElement.style.zoom = (clamped / 100);
+    try { localStorage.setItem('mutabaat_zoom_pct', String(clamped)); } catch (e) {}
+    const zb = document.getElementById('btnZoomCycle');
+    if (zb) zb.textContent = clamped + '%';
+    if (!silent) showToast('حجم العرض: ' + clamped + '%');
+  }
+  try {
+    const savedZ = Number(localStorage.getItem('mutabaat_zoom_pct'));
+    if (savedZ >= 75 && savedZ <= 165) applyAppZoom(savedZ, true);
+    else ui.zoomPct = 100;
+  } catch (e) { ui.zoomPct = 100; }
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#btnZoomCycle')) return;
+    const steps = [85, 100, 115, 130, 145];
+    const cur = ui.zoomPct || 100;
+    const next = steps.find(x => x > cur) || steps[0];
+    applyAppZoom(next, false);
+  });
+
+  (function initTwoFingerPinchZoom() {
+    let startDist = 0, startZoom = 100, pinching = false;
+    const dist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    document.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length === 2) {
+        startDist = dist(e.touches[0], e.touches[1]);
+        startZoom = ui.zoomPct || 100;
+        pinching = startDist > 10;
+      }
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (!pinching || !e.touches || e.touches.length !== 2) return;
+      const curDist = dist(e.touches[0], e.touches[1]);
+      if (curDist > 10 && startDist > 10) {
+        const nextPct = startZoom * (curDist / startDist);
+        applyAppZoom(nextPct, true);
+      }
+    }, { passive: true });
+    document.addEventListener('touchend', (e) => {
+      if (!e.touches || e.touches.length < 2) pinching = false;
+    }, { passive: true });
+  })();
 
   renderApp();
 

@@ -248,7 +248,7 @@ html, body {
   font-size: 15px;
   line-height: 1.72;
   letter-spacing: 0;
-  overflow-x: hidden;
+  touch-action: pan-x pan-y pinch-zoom;
   min-height: 100dvh;
 }
 
@@ -1549,11 +1549,11 @@ bdi, .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
 
 /* Global Zero-Overflow & Arabic RTL Typography Baseline */
 html, body {
-  overflow-x: clip;
-  max-width: 100%;
+  touch-action: pan-x pan-y pinch-zoom;
   letter-spacing: 0 !important;
   -webkit-text-size-adjust: 100%;
 }
+.app-wrap { overflow-x: hidden; }
 .bento-grid > *, .two-pane > *, .modal-sheet, .b-tile, .rush-sheet-wrap {
   min-width: 0;
 }
