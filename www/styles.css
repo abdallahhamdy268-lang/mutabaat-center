@@ -927,7 +927,8 @@ bdi, .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
   max-width: calc(100vw - 32px);
   text-align: center;
 }
-.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+.toast-undo-btn { pointer-events: auto; cursor: pointer; }
 
 .empty-state { text-align: center; padding: 24px 14px; color: var(--text-muted); background: var(--bg); border-radius: 16px; font-size: 14px; }
 #printBatchArea { display: none; }
@@ -1622,12 +1623,11 @@ html, body {
   .cmd-input { font-size: 14px; min-height: 42px; }
   .cmd-qr-btn { min-height: 40px; padding: 0 11px; font-size: 12px; border-radius: 11px; }
 
-  /* Session bar: single-row horizontal swipe instead of huge stacked wall */
+  /* Session bar: clean wrapped pills so switching groups never clips or jams */
   .session-bar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding: 8px 10px;
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding: 10px;
     gap: 6px;
     border-radius: 16px;
   }
@@ -1769,4 +1769,146 @@ html, body {
   .bottom-nav { min-height: 52px; padding-top: 4px; }
   .bnav-btn { min-height: 44px; font-size: 11px; }
   .app-wrap { padding-bottom: 72px; }
+}
+
+
+/* ============================================================================
+   V9.0: Zoom-Safe Header + Clean 3-Element Session Rows + Backup Reminder + More Tools
+   ============================================================================ */
+.top-row {
+  flex-wrap: wrap;
+  max-width: 100%;
+  row-gap: 8px;
+}
+.brand-pill {
+  min-width: 0;
+  flex: 1 1 140px;
+}
+.brand-text {
+  min-width: 0;
+  overflow: hidden;
+}
+.desktop-nav {
+  flex-wrap: wrap;
+  max-width: 100%;
+  justify-content: center;
+}
+.dnav-btn {
+  padding: 6px 12px;
+}
+.top-controls {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+/* Weekly Backup Reminder Banner (Owner only) */
+.backup-reminder-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; margin-bottom: 12px; border-radius: 16px;
+  background: var(--warning-bg); border: 1px solid rgba(180, 83, 9, 0.28); color: var(--text);
+}
+.backup-reminder-bar strong { font-size: 13px; color: var(--warning); display: block; }
+.backup-reminder-bar span { font-size: 12px; color: var(--text-muted); }
+
+/* Clean 3-Element Session Student Row (Name + Attendance + Payment) */
+.session-stu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.session-stu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  transition: border-color .15s;
+}
+.session-stu-row:hover { border-color: var(--primary); }
+.session-stu-main {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: right;
+  cursor: pointer;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.session-stu-name {
+  font-weight: 900;
+  font-size: 14.5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.session-stu-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.session-stu-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.session-stu-actions .rush-pill-btn {
+  min-height: 42px;
+  min-width: 76px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+/* More Tools Grid inside Modal */
+.more-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.more-tool-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: center;
+}
+.more-tool-btn:hover { border-color: var(--primary); background: var(--surface); }
+
+/* Phone adjustments for clean 3-element row */
+@media (max-width: 599px) {
+  .session-stu-row {
+    flex-wrap: wrap;
+    padding: 11px;
+    gap: 8px;
+  }
+  .session-stu-main { flex: 1 1 100%; }
+  .session-stu-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .session-stu-actions .rush-pill-btn { width: 100%; min-width: 0; min-height: 44px; }
+  .brand-text h1 { max-width: 54vw; }
+  .brand-text span { max-width: 54vw; }
+}
+@media (min-width: 600px) and (max-width: 919px) {
+  .session-stu-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .session-stu-row { flex-direction: column; align-items: stretch; }
+  .session-stu-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
 }

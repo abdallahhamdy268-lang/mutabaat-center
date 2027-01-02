@@ -403,8 +403,6 @@
             </nav>
 
             <div class="top-controls">
-              <button type="button" class="circle-btn" id="btnZoomCycle" title="تكبير وتصغير الشاشة" style="font-size:11px; font-weight:900;">${ui.zoomPct || 100}%</button>
-              <button type="button" class="circle-btn help-pulse" id="btnStartTour" title="جولة تعليمات تفاعلية على الأيقونات">${ICONS.help}</button>
               <button type="button" class="circle-btn" id="btnToggleMode" title="الوضع الليلي / النهاري">${state.mode === 'dark' ? ICONS.sun : ICONS.moon}</button>
               <button type="button" class="circle-btn" id="btnLockApp" title="قفل الشاشة / تبديل المستخدم بـ PIN">${ICONS.lock}</button>
             </div>
@@ -614,7 +612,7 @@
     if (activeBooklet) ui.activeBookletId = activeBooklet.id;
     if (activeBooklet) ui.activeBookletId = activeBooklet.id;
     const latestExamForSheet = latestExam;
-    const rf = ui.rushFilter.trim().toLowerCase();
+    const rf = (ui.cmdQuery || '').trim().toLowerCase();
     const sheetStudents = groupStudents.filter(s => !rf || s.name.toLowerCase().includes(rf) || s.code.toLowerCase().includes(rf) || (s.parentPhone || '').includes(rf));
     const today = E.getLocalToday(), ids = new Set(groupStudents.map(s => s.id));
     const here = new Set(t.attendance.filter(a => a.date === today).map(a => a.studentId));
@@ -673,148 +671,111 @@
       ? revQuickBarHtml
       : (`<div class="rush-count">حضر ${groupStudents.filter(s => here.has(s.id)).length} من ${groupStudents.length}</div>` + (gone.length ? `<div class="rush-warn">⚠️ غابوا آخر حصتين: ${gone.map(s => E.escHtml(s.name)).join('، ')}</div>` : ''));
 
+    const backupReminderHtml = shouldShowWeeklyBackupReminder(t) ? `
+      <div class="backup-reminder-bar" id="backupReminderBar">
+        <div>
+          <strong>💾 تذكير أسبوعي بالنسخة الاحتياطية</strong>
+          <span>مرّ أكثر من أسبوع على آخر نسخة احتياطية — احفظ نسخة لبياناتك بلمسة واحدة.</span>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="btnWeeklyBackupNow">حفظ نسخة الآن</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnWeeklyBackupSnooze">لاحقاً</button>
+        </div>
+      </div>
+    ` : '';
+
     const rushSheetHtml = `
       <section class="rush-sheet-wrap" id="tourRushSheet">
         <div class="rush-head">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <h2 class="section-title" style="margin:0;">${isRevision ? (activeRev ? `كشف المراجعة — ${E.escHtml(activeRev.title)}` : 'قسم المراجعات النهائية') : (isExtra ? `كشف الحصة الإضافية — ${E.escHtml(ui.extraSessionTitle)}` : `كشف ساعة الذروة — ${E.escHtml(sessGroup ? sessGroup.name : '')}`)} (${sheetStudents.length})</h2>
-            <input type="text" id="inRushFilter" class="rush-filter" value="${E.escHtml(ui.rushFilter)}" placeholder="بحث سريع بالاسم أو الكود داخل الكشف..." />
-            <button type="button" class="express-toggle-btn ${ui.expressCollect ? 'on' : ''}" id="btnToggleExpress" title="تحصيل بلمسة واحدة فورية بدون نافذة تأكيد">
-              ⚡ تحصيل بلمسة: ${ui.expressCollect ? 'مفعّل' : 'موقوف'}
-            </button>
+            <h2 class="section-title" style="margin:0;">${isRevision ? (activeRev ? `مراجعة: ${E.escHtml(activeRev.title)}` : 'المراجعات النهائية') : (isExtra ? `حصة إضافية: ${E.escHtml(ui.extraSessionTitle)}` : E.escHtml(sessGroup ? sessGroup.name : 'الحصة الحالية'))} (${sheetStudents.length})</h2>
+            <span style="font-size:12px; font-weight:800; color:var(--text-muted);">حضور ${presentTodayCount}/${groupStudents.length}${canSeeRev ? ` • ${ms.totalCollected} ج.م` : ''}</span>
           </div>
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            ${visibleBooklets.length > 0 ? `<div style="display:flex; align-items:center; gap:4px;">
-              <select id="selActiveBooklet" class="input" style="width:auto; min-height:38px; padding:4px 10px; font-size:13px;">
-                ${visibleBooklets.map(b => `<option value="${b.id}" ${activeBooklet && activeBooklet.id === b.id ? 'selected' : ''}>المذكرة: ${E.escHtml(b.title)}${Number(b.price) > 0 ? ` (${b.price} ج.م)` : ' (مجاني)'}${b.month ? ` • ${E.formatMonthAr(b.month).split(' ')[0]}` : ''}</option>`).join('')}
-              </select>
-              ${isOwner() && activeBooklet ? `<button type="button" class="btn btn-outline btn-sm" id="btnEditBooklet" title="تعديل أو حذف المذكرة" style="min-height:38px; padding:4px 9px;">✎</button>` : ''}
-            </div>` : ''}
-            ${isOwner() ? `<button type="button" class="btn btn-outline btn-sm" id="btnAddBooklet">${ICONS.plus}<span>مذكرة</span></button>` : ''}
-            ${!isExtra && !isRevision && absents.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="btnRushAbsents" style="color:var(--danger); border-color:rgba(220,38,38,0.35);">📋 غياب اليوم (${absents.length})</button>` : ''}
-            ${canSeeRev ? `<button type="button" class="btn btn-outline btn-sm" id="btnDailyCashbox">💵 تقفيل اليومية</button>` : ''}
-            ${can('stu') ? `<button type="button" class="btn btn-outline btn-sm" id="btnRushBulkImport">${ICONS.download}<span>استيراد إكسيل</span></button>` : ''}
-            ${can('stu') ? `<button type="button" class="btn btn-primary btn-sm" id="btnRushAddStu">${ICONS.plus}<span>طالب جديد</span></button>` : ''}
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnEndSession">🏁 إنهاء الحصة${!isExtra && !isRevision && absents.length ? ` (${absents.length} غائب)` : ''}</button>
+            ${can('stu') ? `<button type="button" class="btn btn-outline btn-sm" id="btnRushAddStu">${ICONS.plus}<span>طالب</span></button>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" id="btnMoreTools">⋯ المزيد</button>
           </div>
         </div>
 
         ${rushInfo}
-        <div class="rush-table-scroll">
-          <table class="rush-table">
-            <thead>
-              <tr>
-                <th>الطالب والكود</th>
-                <th>هاتف ولي الأمر</th>
-                <th>الحضور اليوم</th>
-                <th>${isRevision ? (activeRev ? (Number(activeRev.fee) > 0 ? `رسوم المراجعة (${activeRev.fee} ج.م)` : 'المراجعة (مجانية)') : 'رسوم المراجعة') : (isExtra ? (ui.extraSessionFee > 0 ? `رسوم الإضافية (${ui.extraSessionFee} ج.م)` : 'الإضافية (مجانية)') : `اشتراك ${E.formatMonthAr(month).split(' ')[0]}`)}</th>
-                <th>المذكرة${activeBooklet && Number(activeBooklet.price) > 0 ? ` (${activeBooklet.price} ج.م)` : ''}</th>
-                <th>آخر امتحان</th>
-                <th>واتساب</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${sheetStudents.map(s => {
-                const rec = t.attendance.find(a => a.studentId === s.id && a.date === date && a.status === 'present' && (!isRevision || a.sessionGroupId === effectiveSessionKey));
-                const unpaid = E.getUnpaidMonthsForStudent(t, s, month);
-                const paidAll = unpaid.length === 0;
-                const bkPay = activeBooklet ? E.getStudentBookletPayment(t, s.id, activeBooklet.id) : null;
-                const exSc = latestExamForSheet && latestExamForSheet.scores && latestExamForSheet.scores[s.id] != null
-                  ? `${latestExamForSheet.scores[s.id]}/${latestExamForSheet.maxScore}` : '—';
-                return `
-                  <tr>
-                    <td>
-                      <button type="button" data-open-card="${s.id}" style="background:none; border:none; padding:0; text-align:right; cursor:pointer; color:var(--text);">
-                        <div style="font-weight:900; font-size:14px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
-                          <span class="code-tag"><bdi>#${E.escHtml(s.code)}</bdi></span>
-                          <span>${E.escHtml(s.name)}</span>
-                        </div>
-                      </button>
-                    </td>
-                    <td style="font-size:13px; color:var(--text-muted); white-space:nowrap;">
-                      <bdi>${E.escHtml(s.parentPhone)}</bdi> ${s.parentVerified ? '<span style="color:var(--success); font-weight:900;">✓</span>' : '<span style="color:var(--warning); font-weight:900;">⚠</span>'}
-                    </td>
-                    <td>
-                      <button type="button" class="rush-pill-btn ${rec ? 'done' : ''}" data-rush-att="${s.id}">
-                        ${rec ? '✓ حاضر' : 'تسجيل حضور'}
-                      </button>
-                    </td>
-                    <td>
-                      ${isRevision ? (activeRev ? (() => {
-                        const rp = E.getStudentRevisionPayment(t, s.id, activeRev.id);
-                        return `<button type="button" class="rush-pill-btn ${rp ? 'done' : (Number(activeRev.fee) > 0 ? 'late' : '')}" data-rush-rev="${s.id}">
-                          ${rp ? '✓ دفع المراجعة' : (Number(activeRev.fee) > 0 ? `دفع ${activeRev.fee}` : 'تأكيد مجاني')}
-                        </button>`;
-                      })() : '<span style="font-size:12px; color:var(--text-muted);">أضف مراجعة أولاً</span>')
-                      : isExtra ? (() => {
-                        const ep = E.getStudentExtraPayment(t, s.id, date);
-                        return `<button type="button" class="rush-pill-btn ${ep ? 'done' : (ui.extraSessionFee > 0 ? 'late' : '')}" data-rush-extra="${s.id}">
-                          ${ep ? '✓ تم التحصيل' : (ui.extraSessionFee > 0 ? `دفع ${ui.extraSessionFee}` : 'حصة مجانية')}
-                        </button>`;
-                      })() : `
-                      <div style="display:flex; align-items:center; gap:4px;">
-                        ${(() => {
-                          const paidPart = !paidAll && unpaid.length === 1 ? E.getPaidAmount(t, s.id, unpaid[0].month) : 0;
-                          const lbl = paidAll ? '✓ خالص'
-                            : (unpaid.length > 1 ? `متأخر (${unpaid.length})`
-                            : (unpaid[0].fee === 0 ? 'إعفاء (تأكيد)'
-                            : (paidPart > 0 ? `متبقي ${unpaid[0].fee}` : `دفع ${unpaid[0].fee}`)));
-                          return `<button type="button" class="rush-pill-btn ${paidAll ? 'done' : 'late'}" data-rush-pay="${s.id}" style="flex:1;" ${!paidAll && !can('pay') ? 'disabled style="flex:1; opacity:0.55; cursor:not-allowed;"' : ''}>${lbl}</button>`;
-                        })()}
-                        ${isOwner() ? `<button type="button" class="quick-fee-tag" data-quick-fee="${s.id}" title="تعديل سعر الاشتراك الخاص لهذا الطالب">✎</button>` : ''}
-                      </div>`}
-                    </td>
-                    <td>
-                      ${activeBooklet ? `
-                        <button type="button" class="rush-pill-btn ${bkPay ? 'booklet-done' : ''}" data-rush-bk="${s.id}">
-                          ${bkPay ? '✓ استلم' : (Number(activeBooklet.price) > 0 ? `دفع ${activeBooklet.price}` : 'تسليم')}
-                        </button>
-                      ` : '<span style="font-size:12px; color:var(--text-muted);">—</span>'}
-                    </td>
-                    <td style="font-weight:800; font-size:13px; text-align:center;">${exSc}</td>
-                    <td>
-                      <button type="button" class="btn btn-whatsapp btn-sm" data-rush-wa="${s.id}" style="min-height:34px; padding:4px 10px;">${ICONS.whatsapp}</button>
-                    </td>
-                  </tr>
-                `;
-              }).join('') || `${t.groups.length === 0 ? `
-                <tr><td colspan="7" style="text-align:center; padding:26px 14px;">
-                  <div style="font-size:16px; font-weight:900; margin-bottom:6px;">النظام جاهز وفارغ تماماً ✨</div>
-                  <div style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">ابدأ بإضافة أول مجموعة بالاسم والموعد والاشتراك الذي تحدده، ثم أضف طلابك.</div>
-                  <button type="button" class="btn btn-primary" id="btnEmptyAddGroup">+ إضافة أول مجموعة الآن</button>
-                </td></tr>
-              ` : `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--text-muted);">لا يوجد طلاب في هذه المجموعة بعد — اضغط <strong>«+ طالب جديد»</strong> للبدء.</td></tr>`}`}
-            </tbody>
-          </table>
+
+        <div class="session-stu-list">
+          ${sheetStudents.length ? sheetStudents.map(s => {
+            const rec = t.attendance.find(a => a.studentId === s.id && a.date === date && a.status === 'present' && (!isRevision || a.sessionGroupId === effectiveSessionKey));
+            const unpaid = E.getUnpaidMonthsForStudent(t, s, month);
+            const paidAll = unpaid.length === 0;
+            let payBtnHtml = '';
+            if (isRevision) {
+              const rp = activeRev ? E.getStudentRevisionPayment(t, s.id, activeRev.id) : null;
+              const fee = activeRev ? (Number(activeRev.fee) || 0) : 0;
+              payBtnHtml = activeRev
+                ? `<button type="button" class="rush-pill-btn ${rp ? 'done' : ''}" data-rush-rev="${s.id}" ${!rp && !can('pay') ? 'disabled style="opacity:0.55;"' : ''}>${rp ? `✓ ${rp.amount} ج.م` : (fee > 0 ? `تحصيل ${fee}` : 'مجاني')}</button>`
+                : `<span style="font-size:12px; color:var(--text-muted);">—</span>`;
+            } else if (isExtra) {
+              const ep = E.getStudentExtraPayment(t, s.id, date);
+              const fee = Number(ui.extraSessionFee) || 0;
+              payBtnHtml = `<button type="button" class="rush-pill-btn ${ep ? 'done' : ''}" data-rush-extra="${s.id}" ${!ep && !can('pay') ? 'disabled style="opacity:0.55;"' : ''}>${ep ? `✓ ${ep.amount} ج.م` : (fee > 0 ? `تحصيل ${fee}` : 'مجاني')}</button>`;
+            } else {
+              const curFee = E.getStudentMonthlyFee(t, s, month);
+              const paidAmt = E.getPaidAmount(t, s.id, month);
+              const remAmt = Math.max(0, curFee - paidAmt);
+              const lbl = paidAll
+                ? (curFee === 0 ? '✓ معفي' : '✓ مدفوع')
+                : (unpaid.length > 1 ? `متأخر (${unpaid.length})` : (paidAmt > 0 ? `متبقي ${remAmt}` : `تحصيل ${curFee}`));
+              payBtnHtml = `<button type="button" class="rush-pill-btn ${paidAll ? 'done' : (unpaid.length > 1 ? 'late' : '')}" data-rush-pay="${s.id}" ${!paidAll && !can('pay') ? 'disabled style="opacity:0.55;"' : ''}>${lbl}</button>`;
+            }
+            return `
+              <div class="session-stu-row">
+                <button type="button" class="session-stu-main" data-open-quick="${s.id}">
+                  <div class="session-stu-name">
+                    <span class="code-tag"><bdi>#${E.escHtml(s.code)}</bdi></span>
+                    <span>${E.escHtml(s.name)}</span>
+                    ${s.archived ? '<span class="pill pill-warn" style="font-size:10px;">مؤرشف</span>' : ''}
+                  </div>
+                  <div class="session-stu-sub">اضغط على الاسم للمذكرات والواتساب وتقرير ولي الأمر</div>
+                </button>
+                <div class="session-stu-actions">
+                  <button type="button" class="rush-pill-btn ${rec ? 'done' : ''}" data-rush-att="${s.id}">${rec ? '✓ حاضر' : 'حضور'}</button>
+                  ${payBtnHtml}
+                </div>
+              </div>
+            `;
+          }).join('') : `${!t.groups.length ? `
+            <div style="text-align:center; padding:26px 14px;">
+              <div style="font-size:16px; font-weight:900; margin-bottom:6px;">النظام جاهز وفارغ تماماً ✨</div>
+              <div style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">ابدأ بإضافة أول مجموعة بالاسم والموعد والاشتراك الذي تحدده، ثم أضف طلابك.</div>
+              ${can('stu') ? `<button type="button" class="btn btn-primary" id="btnEmptyAddGroup">+ إضافة أول مجموعة الآن</button>` : ''}
+            </div>
+          ` : `<div class="empty-state">لا يوجد طلاب مطابقون — اضغط <strong>«+ طالب»</strong> لإضافة طالب جديد.</div>`}`}
         </div>
       </section>
     `;
 
     return `
+      ${backupReminderHtml}
       <div class="session-bar" id="tourSessionBar">
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; width:100%; padding-bottom:8px; border-bottom:1px solid var(--border); margin-bottom:6px;">
-          <span class="session-bar-label">الصف:</span>
-          <button type="button" class="chip ${ui.activeGradeFilter === 'all' ? 'active' : ''}" data-gfilt="all">كل الصفوف</button>
-          ${grades.map(gr => `<button type="button" class="chip ${ui.activeGradeFilter === gr ? 'active' : ''}" data-gfilt="${E.escHtml(gr)}">${E.escHtml(gr)}</button>`).join('')}
-          <button type="button" class="btn btn-outline btn-sm" id="btnBarAddGroup" style="margin-inline-start:auto; min-height:34px;">${ICONS.plus}<span>مجموعة جديدة</span></button>
-        </div>
+        ${grades.length > 1 ? `
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; width:100%; padding-bottom:6px; border-bottom:1px solid var(--border); margin-bottom:4px;">
+            <span class="session-bar-label">الصف:</span>
+            <button type="button" class="chip ${ui.activeGradeFilter === 'all' ? 'active' : ''}" data-gfilt="all">الكل</button>
+            ${grades.map(gr => `<button type="button" class="chip ${ui.activeGradeFilter === gr ? 'active' : ''}" data-gfilt="${E.escHtml(gr)}">${E.escHtml(gr)}</button>`).join('')}
+          </div>
+        ` : ''}
 
-        <span class="session-bar-label">الحصة المفتوحة الآن:</span>
         ${visibleGroups.map(g => `
           <button type="button" class="session-pill ${sessGid === g.id ? 'active' : ''}" data-sessgrp="${g.id}">
             ${E.escHtml(g.name)}
           </button>
         `).join('')}
-        <button type="button" class="session-pill extra-pill ${isExtra ? 'active' : ''}" data-sessgrp="extra">
-          + حصة إضافية
-        </button>
-        <button type="button" class="session-pill rev-pill ${isRevision ? 'active' : ''}" data-sessgrp="revision">
-          ★ مراجعة
-        </button>
+        <button type="button" class="session-pill extra-pill ${isExtra ? 'active' : ''}" data-sessgrp="extra">+ إضافية</button>
+        <button type="button" class="session-pill rev-pill ${isRevision ? 'active' : ''}" data-sessgrp="revision">★ مراجعة</button>
+
         ${isExtra ? `
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; width:100%; padding-top:6px;">
             <input type="text" id="inExtraTitle" class="input" value="${E.escHtml(ui.extraSessionTitle)}" placeholder="عنوان الحصة الإضافية" style="max-width:210px; min-height:36px; padding:4px 10px; font-size:13px;" />
             <label class="extra-fee-box">
-              <span>رسوم الإضافية (0 = مجانية):</span>
+              <span>رسوم الإضافية:</span>
               <input type="number" id="inExtraFee" value="${ui.extraSessionFee}" min="0" step="10" />
               <span>ج.م</span>
             </label>
@@ -826,97 +787,14 @@
               <select id="selActiveRevision" class="input" style="width:auto; min-height:38px; padding:4px 10px; font-size:13px; font-weight:800;">
                 ${t.revisions.map(rv => `<option value="${rv.id}" ${activeRev && activeRev.id === rv.id ? 'selected' : ''}>${E.escHtml(rv.title)} — ${Number(rv.fee) > 0 ? `${rv.fee} ج.م` : 'مجانية'}${rv.grade && rv.grade !== 'all' ? ` (${E.escHtml(rv.grade)})` : ''}</option>`).join('')}
               </select>
-            ` : `<span style="font-size:13px; color:var(--text-muted); font-weight:700;">لا توجد مراجعات بعد — أنشئ أول حصة مراجعة بسعرها المستقل:</span>`}
-            ${isOwner() ? `<button type="button" class="btn btn-primary btn-sm" id="btnAddRevision">${ICONS.plus}<span>مراجعة جديدة</span></button>` : ''}
+            ` : `<span style="font-size:13px; color:var(--text-muted); font-weight:700;">لا توجد مراجعات بعد:</span>`}
+            ${isOwner() ? `<button type="button" class="btn btn-primary btn-sm" id="btnAddRevision">${ICONS.plus}<span>مراجعة</span></button>` : ''}
             ${isOwner() && activeRev ? `<button type="button" class="btn btn-outline btn-sm" id="btnEditRevision">تعديل</button><button type="button" class="btn btn-danger-outline btn-sm" id="btnDelRevision">حذف</button>` : ''}
           </div>
         ` : ''}
       </div>
 
-      <div class="view-mode-bar">
-        <div class="mode-switch" id="tourModeSwitch">
-          <button type="button" class="mode-sw-btn ${ui.homeView === 'sheet' ? 'active' : ''}" data-hview="sheet">📋 كشف ساعة الذروة (كل المجموعة)</button>
-          <button type="button" class="mode-sw-btn ${ui.homeView === 'card' ? 'active' : ''}" data-hview="card">🪪 بطاقة الطالب (QR / قارئ)</button>
-        </div>
-        <span style="font-size:12px; font-weight:700; color:var(--text-muted);">القارئ الخارجي والـ QR يعملان في الوضعين تلقائياً</span>
-      </div>
-
-      ${ui.homeView === 'sheet' ? rushSheetHtml : ''}
-
-      <div class="bento-grid">
-        ${ui.homeView === 'card' ? `<section class="b-tile hero-tile b-hero">${heroHtml}</section>` : ''}
-
-        <section class="b-tile warm-tile b-ring ${ui.homeView === 'sheet' ? 'half' : ''}">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
-            <div>
-              <div style="font-size:13px; font-weight:800; color:#B45309;">تحصيل ${E.formatMonthAr(month)}</div>
-              <div style="font-size:30px; font-weight:900; margin-top:4px; line-height:1.2;">${canSeeRev ? `${ms.totalCollected} ج.م` : `${ms.rate}%`}</div>
-              <div style="font-size:13px; color:var(--text-muted); margin-top:4px;">دفع ${ms.paidCount} من ${ms.totalStudents} • متبقي ${ms.unpaidCount}${ms.revisionCollected > 0 && canSeeRev ? ` • مراجعات ${ms.revisionCollected} ج.م` : ''}${ms.extraCollected > 0 && canSeeRev ? ` • إضافي ${ms.extraCollected} ج.م` : ''}</div>
-            </div>
-            <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
-              <span style="font-size:12px; font-weight:800; background:rgba(15,23,42,0.06); padding:4px 10px; border-radius:999px;">حضور الحصة: ${presentTodayCount}/${groupStudents.length}</span>
-              <svg width="86" height="86" viewBox="0 0 92 92" style="flex-shrink:0;">
-                <circle cx="46" cy="46" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="9"/>
-                <circle cx="46" cy="46" r="${r}" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" transform="rotate(-90 46 46)"/>
-                <text x="46" y="51" text-anchor="middle" font-size="16" font-weight="900" fill="var(--text)">${ms.rate}%</text>
-              </svg>
-            </div>
-          </div>
-        </section>
-
-        <section class="b-tile b-quick ${ui.homeView === 'sheet' ? 'half' : ''}">
-          <div class="section-head">
-            <h2 class="section-title">أدوات القاعة السريعة</h2>
-            <span style="font-size:12px; font-weight:800; color:var(--success);">القارئ الخارجي جاهز •</span>
-          </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-            ${can('stu') ? `<button type="button" class="btn btn-outline btn-sm" id="btnBentoAddStu">${ICONS.plus}<span>طالب جديد</span></button>` : ''}
-            <button type="button" class="btn btn-outline btn-sm" id="btnBentoBatchA4">${ICONS.printer}<span>كارنيهات A4</span></button>
-            <button type="button" class="btn btn-outline btn-sm" id="btnBentoNewExam">${ICONS.exam}<span>امتحان شامل</span></button>
-            ${can('rev') ? `<button type="button" class="btn btn-outline btn-sm" id="btnBentoExcel">${ICONS.download}<span>كشف Excel</span></button>` : ''}
-          </div>
-        </section>
-
-        <section class="b-tile b-queue">
-          <div class="section-head">
-            <div>
-              <h2 class="section-title">${isExtra ? 'حصة إضافية (الغياب اختياري)' : `طابور غياب المجموعة (${absents.length})`}</h2>
-              <div style="font-size:12px; color:var(--text-muted);">
-                ${isExtra ? 'الحصص الإضافية والمراجعات لا تُسجّل غياباً إجبارياً على الطلاب' : `متبقي ${unsentAbsents.length} لم يُبلّغ ولي أمره بعد (محفوظ ومتزامن)`}
-              </div>
-            </div>
-            ${!isExtra && unsentAbsents.length ? `<button type="button" class="btn btn-whatsapp btn-sm" id="btnQueueNext">${ICONS.whatsapp}<span>إرسال للغائب التالي</span></button>` : ''}
-          </div>
-          ${!isExtra && absents.length ? `
-            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:8px;">
-              ${absents.map(s => {
-                const sent = !!(t.absentNotified && t.absentNotified[`${date}_${s.id}`]);
-                return `
-                  <div class="item-row" style="padding:10px 12px;">
-                    <div class="item-info">
-                      <div class="item-name" style="font-size:14px;">${E.escHtml(s.name)}</div>
-                      <div class="item-meta"><span><bdi>#${E.escHtml(s.code)}</bdi></span>${!s.parentVerified ? '<span style="color:var(--warning);">غير موثّق</span>' : ''}</div>
-                    </div>
-                    <button type="button" class="btn ${sent ? 'btn-outline' : 'btn-whatsapp'} btn-sm" data-abs-wa="${s.id}">${sent ? 'تم ✓' : 'واتساب'}</button>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          ` : `<div class="empty-state" style="padding:18px;">${isExtra ? 'امسح كود أي طالب لتسجيل حضوره في الحصة الإضافية ✓' : 'ممتاز! جميع طلاب هذه المجموعة حاضرون أو عوّضوا حصتهم ✓'}</div>`}
-        </section>
-
-        <section class="b-tile b-priv" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
-          <div>
-            <div style="font-size:13px; font-weight:800; color:var(--hero-bg);">الامتحانات الشاملة والدورية</div>
-            ${latestExam ? `
-              <div style="font-size:17px; font-weight:900; margin-top:4px; line-height:1.35;">${E.escHtml(latestExam.title)}</div>
-              <div style="font-size:13px; color:var(--text-muted); margin-top:4px;">رُصدت درجات ${latestStats.gradedCount} طالب • المتوسط ${latestStats.avg}/${latestExam.maxScore}</div>
-              ${latestStats.topStudents[0] ? `<div style="font-size:12px; font-weight:800; color:var(--success); margin-top:6px;">🥇 الأول: ${E.escHtml(latestStats.topStudents[0].name)} (${latestStats.topStudents[0].score}/${latestExam.maxScore})</div>` : ''}
-            ` : `<div style="font-size:13px; color:var(--text-muted); margin-top:6px;">لا توجد امتحانات مسجلة بعد.</div>`}
-          </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btnBentoExamsGo" style="width:100%;">فتح سجل الامتحانات ورصد الدرجات</button>
-        </section>
-      </div>
+      ${rushSheetHtml}
     `;
   }
 
@@ -926,6 +804,7 @@
     const month = date.slice(0, 7);
     const sessGid = ensureActiveSessionGroup(t);
     const isExtra = sessGid === 'extra';
+    const isRevision = sessGid === 'revision';
     const groupStudents = isExtra ? t.students : t.students.filter(s => s.groupId === sessGid);
     const active = (ui.activeStudentId && t.students.find(s => s.id === ui.activeStudentId)) || groupStudents[0] || t.students[0] || null;
 
@@ -992,7 +871,8 @@
           const p = recordMonthlyPayment(s.id, unpaid[0].month, unpaid[0].fee);
           E.playChime('success', state.muted); renderApp();
           showToast(`✓ تم تحصيل ${unpaid[0].fee} ج.م (${unpaid[0].label}) من ${s.name}`, p ? () => {
-            t.payments = t.payments.filter(x => x.id !== p.id);
+            const cur = getTeacher();
+            cur.payments = (cur.payments || []).filter(x => x.id !== p.id);
             saveState(); renderApp(); showToast('تم التراجع عن التحصيل ↩');
           } : null);
         } else {
@@ -1022,7 +902,8 @@
         t.bookletPayments.push(bp);
         saveState(); E.playChime('success', state.muted); renderApp();
         showToast(`✓ استلم ${s.name} — ${bk.title}${Number(bk.price) > 0 ? ` (${bk.price} ج.م)` : ''}`, () => {
-          t.bookletPayments = t.bookletPayments.filter(x => x.id !== bp.id);
+          const cur = getTeacher();
+          cur.bookletPayments = (cur.bookletPayments || []).filter(x => x.id !== bp.id);
           saveState(); renderApp(); showToast('تم التراجع عن تسليم المذكرة ↩');
         });
       } else {
@@ -1084,7 +965,8 @@
         t.revisionPayments.push(rp);
         saveState(); E.playChime('success', state.muted); renderApp();
         showToast(`✓ تحصيل مراجعة ${rv.title} (${Number(rv.fee) || 0} ج.م) من ${s.name}`, () => {
-          t.revisionPayments = t.revisionPayments.filter(x => x.id !== rp.id);
+          const cur = getTeacher();
+          cur.revisionPayments = (cur.revisionPayments || []).filter(x => x.id !== rp.id);
           saveState(); renderApp(); showToast('تم التراجع عن تحصيل المراجعة ↩');
         });
       } else {
@@ -1157,7 +1039,8 @@
         t.extraPayments.push(ep);
         saveState(); E.playChime('success', state.muted); renderApp();
         showToast(`✓ تحصيل إضافية (${Number(ui.extraSessionFee) || 0} ج.م) من ${s.name}`, () => {
-          t.extraPayments = t.extraPayments.filter(x => x.id !== ep.id);
+          const cur = getTeacher();
+          cur.extraPayments = (cur.extraPayments || []).filter(x => x.id !== ep.id);
           saveState(); renderApp(); showToast('تم التراجع عن تحصيل الإضافية ↩');
         });
       } else {
@@ -2772,8 +2655,26 @@
 
   function exportJsonBackup() {
     if (!isOwner()) return showToast('النسخ الاحتياطي من صلاحية المدرس فقط');
+    try { localStorage.setItem('mutabaat_last_backup_at', String(Date.now())); } catch (e) {}
     downloadBlob(JSON.stringify(state, null, 2), `نسخة_احتياطية_${TODAY}.json`, 'application/json');
     showToast('تم حفظ النسخة الاحتياطية ✓');
+    renderApp();
+  }
+
+  function shouldShowWeeklyBackupReminder(t) {
+    if (!isOwner() || !t || !t.students || !t.students.length) return false;
+    try {
+      const now = Date.now();
+      const snooze = Number(localStorage.getItem('mutabaat_backup_snooze_until') || 0);
+      if (snooze > now) return false;
+      let last = Number(localStorage.getItem('mutabaat_last_backup_at') || 0);
+      if (!last) {
+        let first = Number(localStorage.getItem('mutabaat_first_seen_at') || 0);
+        if (!first) { localStorage.setItem('mutabaat_first_seen_at', String(now)); return false; }
+        last = first;
+      }
+      return (now - last) >= 7 * 24 * 60 * 60 * 1000;
+    } catch (e) { return false; }
   }
 
   async function downloadBlob(content, filename, mime) {
@@ -3214,52 +3115,225 @@
   document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
   document.getElementById('modalBackdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeModal(); });
 
-  // === V8.5: Reliable Zoom (Button + 2-Finger Pinch-to-Zoom for Android APK & Web) ===
+  // === V9.0: Single Zoom Mechanism (No Pinch Conflict) + Student Quick Sheet + End Session + More Tools ===
   function applyAppZoom(pct, silent) {
-    const clamped = Math.max(75, Math.min(165, Math.round(pct / 5) * 5));
+    const clamped = Math.max(85, Math.min(145, Math.round(pct / 5) * 5));
     ui.zoomPct = clamped;
     document.documentElement.style.zoom = (clamped / 100);
     try { localStorage.setItem('mutabaat_zoom_pct', String(clamped)); } catch (e) {}
-    const zb = document.getElementById('btnZoomCycle');
-    if (zb) zb.textContent = clamped + '%';
     if (!silent) showToast('حجم العرض: ' + clamped + '%');
   }
   try {
     const savedZ = Number(localStorage.getItem('mutabaat_zoom_pct'));
-    if (savedZ >= 75 && savedZ <= 165) applyAppZoom(savedZ, true);
+    if (savedZ >= 85 && savedZ <= 145) applyAppZoom(savedZ, true);
     else ui.zoomPct = 100;
   } catch (e) { ui.zoomPct = 100; }
 
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest('#btnZoomCycle')) return;
-    const steps = [85, 100, 115, 130, 145];
-    const cur = ui.zoomPct || 100;
-    const next = steps.find(x => x > cur) || steps[0];
-    applyAppZoom(next, false);
-  });
+  function openStudentQuickSheet(sid) {
+    const t = getTeacher();
+    const s = t.students.find(x => x.id === sid);
+    if (!s) return;
+    const h = E.escHtml;
+    const g = E.getGroupById(t, s.groupId);
+    const month = (ui.activeDate || TODAY).slice(0, 7);
+    const visibleBooklets = E.getBookletsForGrade(t, g ? g.grade : '');
+    const activeBooklet = (ui.activeBookletId && visibleBooklets.find(b => b.id === ui.activeBookletId)) || visibleBooklets[0] || null;
+    const bkPay = activeBooklet ? E.getStudentBookletPayment(t, s.id, activeBooklet.id) : null;
+    const latestExam = t.exams.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0] || null;
+    const exScore = latestExam && latestExam.scores && latestExam.scores[s.id] != null
+      ? `${latestExam.scores[s.id]} / ${latestExam.maxScore} (${latestExam.title})` : 'لا توجد درجة مسجلة';
+    const curFee = E.getStudentMonthlyFee(t, s, month);
 
-  (function initTwoFingerPinchZoom() {
-    let startDist = 0, startZoom = 100, pinching = false;
-    const dist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-    document.addEventListener('touchstart', (e) => {
-      if (e.touches && e.touches.length === 2) {
-        startDist = dist(e.touches[0], e.touches[1]);
-        startZoom = ui.zoomPct || 100;
-        pinching = startDist > 10;
+    openModal(`${s.name} (#${s.code})`, `
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="padding:10px 12px; border-radius:14px; background:var(--bg); border:1px solid var(--border); font-size:13px;">
+          <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <span>المجموعة: <strong>${h(g ? g.name : '—')}</strong></span>
+            <span>الاشتراك: <strong>${curFee === 0 ? 'معفي' : curFee + ' ج.م'}</strong></span>
+          </div>
+          <div style="display:flex; justify-content:space-between; gap:8px; margin-top:6px; flex-wrap:wrap;">
+            <span>ولي الأمر: <bdi>${h(s.parentPhone || 'غير مسجل')}</bdi></span>
+            <span>آخر امتحان: <strong>${h(exScore)}</strong></span>
+          </div>
+        </div>
+
+        ${activeBooklet ? `
+          <button type="button" class="btn ${bkPay ? 'btn-outline' : 'btn-primary'} btn-sm" id="qsBookletBtn" style="width:100%;" ${!bkPay && !can('pay') ? 'disabled style="width:100%; opacity:0.55;"' : ''}>
+            ${bkPay ? `✓ استلم المذكرة: ${h(activeBooklet.title)} (عرض الإيصال)` : `📘 تسليم مذكرة: ${h(activeBooklet.title)}${Number(activeBooklet.price) > 0 ? ` (${activeBooklet.price} ج.م)` : ''}`}
+          </button>
+        ` : ''}
+
+        <div class="more-tools-grid">
+          <button type="button" class="more-tool-btn" id="qsParentRep" style="border-color:var(--primary); color:var(--primary);">📊 تقرير ولي الأمر</button>
+          <button type="button" class="more-tool-btn" id="qsWaPresent">💬 واتساب حضور</button>
+          <button type="button" class="more-tool-btn" id="qsOpenProfile">🪪 الكارنيه والملف</button>
+          ${isOwner() ? `<button type="button" class="more-tool-btn" id="qsQuickFee">🏷 سعر خاص</button>` : ''}
+          ${can('stu') ? `<button type="button" class="more-tool-btn" id="qsEditStu">✎ تعديل البيانات</button>` : ''}
+        </div>
+      </div>
+    `);
+
+    document.getElementById('qsParentRep')?.addEventListener('click', () => openParentReportModal(s.id));
+    document.getElementById('qsWaPresent')?.addEventListener('click', () => sendPresentWA(s.id));
+    document.getElementById('qsOpenProfile')?.addEventListener('click', () => {
+      ui.selectedStudentId = s.id; ui.tab = 'students'; ui.studentsSubTab = 'students'; closeModal(); renderApp();
+    });
+    document.getElementById('qsQuickFee')?.addEventListener('click', () => openQuickFeeModal(s.id));
+    document.getElementById('qsEditStu')?.addEventListener('click', () => openStudentFormModal(s.id));
+    document.getElementById('qsBookletBtn')?.addEventListener('click', () => {
+      if (!activeBooklet) return;
+      const curT = getTeacher();
+      const ex = E.getStudentBookletPayment(curT, s.id, activeBooklet.id);
+      if (ex) { openReceiptModal(ex, s, `مذكرة: ${activeBooklet.title}`); return; }
+      if (!can('pay')) return showToast('التحصيل مش من صلاحياتك');
+      if (ui.expressCollect) {
+        const bp = { id: 'bp_' + Date.now(), serial: E.generateReceiptSerial(curT, TODAY), studentId: s.id, bookletId: activeBooklet.id, amount: Number(activeBooklet.price) || 0, month: activeBooklet.month || ui.paymentsMonth || THIS_MONTH, paidAt: TODAY, recordedBy: currentActorName() };
+        curT.bookletPayments.push(bp);
+        saveState(); E.playChime('success', state.muted); closeModal(); renderApp();
+        showToast(`✓ استلم ${s.name} — ${activeBooklet.title}`, () => {
+          const c2 = getTeacher();
+          c2.bookletPayments = (c2.bookletPayments || []).filter(x => x.id !== bp.id);
+          saveState(); renderApp(); showToast('تم التراجع عن تسليم المذكرة ↩');
+        });
+      } else {
+        openCollectPaymentModal({
+          type: 'booklet', student: s, defaultAmount: Number(activeBooklet.price) || 0, defaultMonth: activeBooklet.month || ui.paymentsMonth || THIS_MONTH,
+          title: `مذكرة: ${activeBooklet.title}`, badge: Number(activeBooklet.price) > 0 ? 'مذكرة مدفوعة' : 'استلام مجاني',
+          onConfirm: (amt, chosenMonth, showRec) => {
+            const c2 = getTeacher();
+            const bp = { id: 'bp_' + Date.now(), serial: E.generateReceiptSerial(c2, TODAY), studentId: s.id, bookletId: activeBooklet.id, amount: amt, month: chosenMonth, paidAt: TODAY, recordedBy: currentActorName() };
+            c2.bookletPayments.push(bp);
+            saveState(); E.playChime('success', state.muted); renderApp();
+            if (showRec) openReceiptModal(bp, s, `مذكرة: ${activeBooklet.title}`);
+          }
+        });
       }
-    }, { passive: true });
-    document.addEventListener('touchmove', (e) => {
-      if (!pinching || !e.touches || e.touches.length !== 2) return;
-      const curDist = dist(e.touches[0], e.touches[1]);
-      if (curDist > 10 && startDist > 10) {
-        const nextPct = startZoom * (curDist / startDist);
-        applyAppZoom(nextPct, true);
-      }
-    }, { passive: true });
-    document.addEventListener('touchend', (e) => {
-      if (!e.touches || e.touches.length < 2) pinching = false;
-    }, { passive: true });
-  })();
+    });
+  }
+
+  function openEndSessionModal() {
+    const t = getTeacher();
+    const date = ui.activeDate || TODAY;
+    const sessGid = ensureActiveSessionGroup(t);
+    const isExtra = sessGid === 'extra';
+    const isRevision = sessGid === 'revision';
+    const grp = (!isExtra && !isRevision) ? E.getGroupById(t, sessGid) : null;
+    const abs = (!isExtra && !isRevision) ? E.getSessionAbsents(t, date, sessGid) : [];
+    const unsent = abs.filter(s => !(t.absentNotified && t.absentNotified[`${date}_${s.id}`]));
+    const canSeeRev = can('rev');
+    const h = E.escHtml;
+
+    openModal('🏁 إنهاء الحصة', `
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${canSeeRev ? `<button type="button" class="btn btn-primary btn-sm" id="esCashbox" style="flex:1;">💵 تقفيل اليومية (خزينة اليوم)</button>` : ''}
+          ${unsent.length ? `<button type="button" class="btn btn-whatsapp btn-sm" id="esNextAbs" style="flex:1;">${ICONS.whatsapp}<span>إرسال للغائب التالي (${unsent.length})</span></button>` : ''}
+        </div>
+        <div style="font-weight:900; font-size:14px;">
+          ${isExtra || isRevision ? 'الحصص الإضافية والمراجعات لا تُسجّل غياباً إجبارياً' : `الغياب اليوم — ${h(grp ? grp.name : '')} (${abs.length} طالب)`}
+        </div>
+        <div style="display:flex; flex-direction:column; gap:7px; max-height:280px; overflow-y:auto;">
+          ${abs.map(s => {
+            const sent = Boolean(t.absentNotified && t.absentNotified[`${date}_${s.id}`]);
+            return `
+              <div class="tx-audit-row">
+                <div style="min-width:0; flex:1;">
+                  <div style="font-weight:800; font-size:13.5px;">${h(s.name)} <span style="font-size:11.5px; color:var(--text-muted);">#${h(s.code)}</span></div>
+                  <div style="font-size:11.5px; color:var(--text-muted);"><bdi>${h(s.parentPhone || 'بدون رقم')}</bdi></div>
+                </div>
+                <button type="button" class="btn ${sent ? 'btn-outline' : 'btn-whatsapp'} btn-sm" data-es-wa="${s.id}">${sent ? 'تم ✓' : 'واتساب'}</button>
+              </div>
+            `;
+          }).join('') || `<div class="empty-state" style="padding:14px;">ممتاز! لا يوجد غياب في هذه الحصة ✓</div>`}
+        </div>
+      </div>
+    `);
+
+    document.getElementById('esCashbox')?.addEventListener('click', () => openDailyCashboxModal(date));
+    document.getElementById('esNextAbs')?.addEventListener('click', () => {
+      if (unsent[0]) { sendAbsentWA(unsent[0].id); openEndSessionModal(); }
+    });
+    document.querySelectorAll('[data-es-wa]').forEach(b => b.addEventListener('click', () => {
+      sendAbsentWA(b.getAttribute('data-es-wa'));
+      openEndSessionModal();
+    }));
+  }
+
+  function openMoreToolsModal() {
+    const t = getTeacher();
+    const h = E.escHtml;
+    const sessGid = ensureActiveSessionGroup(t);
+    const grp = E.getGroupById(t, sessGid);
+    const visibleBooklets = E.getBookletsForGrade(t, grp ? grp.grade : '');
+    const activeBooklet = (ui.activeBookletId && visibleBooklets.find(b => b.id === ui.activeBookletId)) || visibleBooklets[0] || null;
+    const canSeeRev = can('rev');
+
+    openModal('⋯ أدوات إضافية', `
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="more-tools-grid">
+          ${can('stu') ? `<button type="button" class="more-tool-btn" id="mtBulkImport">📥 استيراد Excel / لصق</button>` : ''}
+          ${can('stu') ? `<button type="button" class="more-tool-btn" id="mtAddGroup">➕ مجموعة جديدة</button>` : ''}
+          <button type="button" class="more-tool-btn" id="mtBatchA4">🖨 كارنيهات A4</button>
+          ${canSeeRev ? `<button type="button" class="more-tool-btn" id="mtExcel">📊 كشف Excel المالي</button>` : ''}
+          <button type="button" class="more-tool-btn" id="mtToggleExpress">⚡ تحصيل بلمسة: ${ui.expressCollect ? 'مفعّل' : 'موقوف'}</button>
+          <button type="button" class="more-tool-btn" id="mtTour">❓ جولة التعليمات</button>
+        </div>
+
+        <div style="padding:10px 12px; border-radius:14px; background:var(--bg); border:1px solid var(--border);">
+          <div style="font-size:12.5px; font-weight:800; margin-bottom:6px;">📘 المذكرات النشطة</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            ${visibleBooklets.length ? `
+              <select id="mtSelBooklet" class="input" style="flex:1; min-height:38px; font-size:13px;">
+                ${visibleBooklets.map(b => `<option value="${b.id}" ${activeBooklet && activeBooklet.id === b.id ? 'selected' : ''}>${h(b.title)}${Number(b.price) > 0 ? ` (${b.price} ج.م)` : ' (مجاني)'}</option>`).join('')}
+              </select>
+            ` : `<span style="font-size:12px; color:var(--text-muted); flex:1;">لا توجد مذكرات مضافة</span>`}
+            ${isOwner() && activeBooklet ? `<button type="button" class="btn btn-outline btn-sm" id="mtEditBooklet">✎</button>` : ''}
+            ${isOwner() ? `<button type="button" class="btn btn-primary btn-sm" id="mtAddBooklet">+ مذكرة</button>` : ''}
+          </div>
+        </div>
+
+        <div style="padding:10px 12px; border-radius:14px; background:var(--bg); border:1px solid var(--border);">
+          <div style="font-size:12.5px; font-weight:800; margin-bottom:6px;">🔍 حجم العرض (${ui.zoomPct || 100}%)</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${[85, 100, 115, 130, 145].map(z => `<button type="button" class="btn ${(ui.zoomPct || 100) === z ? 'btn-primary' : 'btn-outline'} btn-sm" data-set-zoom="${z}" style="flex:1; min-width:52px;">${z}%</button>`).join('')}
+          </div>
+        </div>
+      </div>
+    `);
+
+    document.getElementById('mtBulkImport')?.addEventListener('click', () => openBulkImportModal());
+    document.getElementById('mtAddGroup')?.addEventListener('click', () => openGroupFormModal(null));
+    document.getElementById('mtBatchA4')?.addEventListener('click', () => openBatchPrintModal());
+    document.getElementById('mtExcel')?.addEventListener('click', () => { closeModal(); exportCsvReport(); });
+    document.getElementById('mtTour')?.addEventListener('click', () => { closeModal(); startTour(); });
+    document.getElementById('mtToggleExpress')?.addEventListener('click', () => {
+      ui.expressCollect = !ui.expressCollect;
+      try { localStorage.setItem('mutabaat_express_collect', ui.expressCollect ? '1' : '0'); } catch (e) {}
+      showToast(ui.expressCollect ? '⚡ تم تفعيل التحصيل الفوري بلمسة واحدة' : 'تم التحويل للتحصيل بنافذة تأكيد');
+      openMoreToolsModal();
+    });
+    document.getElementById('mtSelBooklet')?.addEventListener('change', (e) => { ui.activeBookletId = e.target.value; renderApp(); });
+    document.getElementById('mtEditBooklet')?.addEventListener('click', () => openBookletFormModal(ui.activeBookletId));
+    document.getElementById('mtAddBooklet')?.addEventListener('click', () => openBookletFormModal(null));
+    document.querySelectorAll('[data-set-zoom]').forEach(b => b.addEventListener('click', () => {
+      applyAppZoom(Number(b.getAttribute('data-set-zoom')) || 100, false);
+      openMoreToolsModal();
+    }));
+  }
+
+  document.addEventListener('click', (e) => {
+    const qBtn = e.target.closest('[data-open-quick]');
+    if (qBtn) { openStudentQuickSheet(qBtn.getAttribute('data-open-quick')); return; }
+    if (e.target.closest('#btnEndSession')) { openEndSessionModal(); return; }
+    if (e.target.closest('#btnMoreTools')) { openMoreToolsModal(); return; }
+    if (e.target.closest('#btnWeeklyBackupNow')) { exportJsonBackup(); return; }
+    if (e.target.closest('#btnWeeklyBackupSnooze')) {
+      try { localStorage.setItem('mutabaat_backup_snooze_until', String(Date.now() + 24 * 60 * 60 * 1000)); } catch (err) {}
+      renderApp();
+      showToast('سنذكّرك غداً بالنسخة الاحتياطية');
+      return;
+    }
+  });
 
   renderApp();
 
