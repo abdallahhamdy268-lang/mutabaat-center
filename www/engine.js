@@ -387,7 +387,7 @@
 
   function getSessionAbsents(teacher, date, sessionGroupId) {
     if (!teacher || !sessionGroupId || sessionGroupId === 'extra') return [];
-    const groupStudents = (teacher.students || []).filter(s => s.groupId === sessionGroupId);
+    const groupStudents = (teacher.students || []).filter(s => s.groupId === sessionGroupId && !s.archived);
     const att = teacher.attendance || [];
     return groupStudents.filter(s => {
       const attendedToday = att.some(a => a.studentId === s.id && a.date === date && a.status === 'present');

@@ -1912,3 +1912,69 @@ html, body {
   .session-stu-row { flex-direction: column; align-items: stretch; }
   .session-stu-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+
+/* ============================================================================
+   V9.2: Unpaid Orange/Red Collection Pill + Zoom 145% @ 390px Clip-Proof Nav
+   ============================================================================ */
+.rush-pill-btn.unpaid {
+  background: #FFF7ED;
+  color: #C2410C;
+  border-color: #FDBA74;
+}
+.rush-pill-btn.unpaid:hover {
+  background: #FFEDD5;
+  border-color: #FB923C;
+}
+[data-mode="dark"] .rush-pill-btn.unpaid {
+  background: rgba(249, 115, 22, 0.22);
+  color: #FDBA74;
+  border-color: rgba(249, 115, 22, 0.48);
+}
+
+/* Clip-proof Bottom Nav across all widths including 390px at 145% CSS zoom (269px layout width) */
+.bottom-nav {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 5px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  gap: 2px;
+  overflow: hidden;
+}
+.bnav-btn {
+  min-width: 0;
+  width: 100%;
+  padding: 4px 1px;
+  overflow: hidden;
+  font-size: clamp(9px, 2.9vw, 11px);
+  line-height: 1.15;
+}
+.bnav-btn span {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bnav-btn svg {
+  width: clamp(16px, 5vw, 21px);
+  height: clamp(16px, 5vw, 21px);
+  flex-shrink: 0;
+}
+@media (max-width: 340px) {
+  .bottom-nav {
+    padding: 4px 2px calc(6px + env(safe-area-inset-bottom, 0px));
+    gap: 1px;
+  }
+  .bnav-btn {
+    min-height: 44px;
+    padding: 3px 1px;
+    font-size: 9px;
+    gap: 1px;
+    border-radius: 10px;
+  }
+  .bnav-btn svg {
+    width: 17px;
+    height: 17px;
+  }
+}

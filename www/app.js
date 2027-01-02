@@ -87,7 +87,7 @@
     activeSessionGroupId: '',
     activeGradeFilter: 'all',
     homeView: 'sheet',
-    expressCollect: localStorage.getItem('mutabaat_express_collect') !== '0',
+    expressCollect: localStorage.getItem('mutabaat_express_collect') === '1',
     rushFilter: '',
     activeBookletId: '',
     tourActive: false,
@@ -129,6 +129,7 @@
     if (!t.exams) t.exams = [];
     if (!t.booklets) t.booklets = [];
     if (!t.bookletPayments) t.bookletPayments = [];
+    if (!t.termArchives) t.termArchives = [];
     return t;
   }
 
@@ -139,8 +140,8 @@
     return ui.activeSessionGroupId;
   }
 
-  const KEYS = ['groups','students','attendance','payments','extraPayments','revisions','revisionPayments','revisionGuests','booklets','bookletPayments','exams','assistants','voided'];
-  const SCAL = ['name','shortName','subject','theme','customThemeColor','logoDataUrl','ownerPin','assistantCanSeeRevenue','templates','monthPrices'];
+  const KEYS = ['groups','students','attendance','payments','extraPayments','revisions','revisionPayments','revisionGuests','booklets','bookletPayments','exams','assistants','voided','termArchives'];
+  const SCAL = ['name','shortName','subject','theme','customThemeColor','logoDataUrl','ownerPin','assistantCanSeeRevenue','templates','monthPrices','currentTerm','termStartMonth'];
   const body = r => JSON.stringify({ ...r, u: undefined });
   const scal = t => JSON.stringify(SCAL.map(k => t[k]));
   const snap = {};
@@ -470,10 +471,12 @@
       });
     }
     document.querySelectorAll('[data-cmdpick]').forEach(b => b.addEventListener('click', () => {
-      ui.activeStudentId = b.getAttribute('data-cmdpick');
+      const pickedId = b.getAttribute('data-cmdpick');
+      ui.activeStudentId = pickedId;
       ui.cmdQuery = '';
       if (ui.tab !== 'home' && ui.tab !== 'exams') ui.tab = 'home';
       renderApp();
+      if (ui.tab === 'home') openStudentQuickSheet(pickedId);
     }));
 
     if (ui.tab === 'home') bindHomeEvents();
@@ -613,12 +616,13 @@
     if (activeBooklet) ui.activeBookletId = activeBooklet.id;
     const latestExamForSheet = latestExam;
     const rf = (ui.cmdQuery || '').trim().toLowerCase();
-    const sheetStudents = groupStudents.filter(s => !rf || s.name.toLowerCase().includes(rf) || s.code.toLowerCase().includes(rf) || (s.parentPhone || '').includes(rf));
+    const sheetStudents = groupStudents.filter(s => !s.archived && (!rf || s.name.toLowerCase().includes(rf) || s.code.toLowerCase().includes(rf) || (s.parentPhone || '').includes(rf)));
     const today = E.getLocalToday(), ids = new Set(groupStudents.map(s => s.id));
     const here = new Set(t.attendance.filter(a => a.date === today).map(a => a.studentId));
     sheetStudents.sort((a, b) => here.has(a.id) - here.has(b.id));
     const last = [...new Set(t.attendance.filter(a => ids.has(a.studentId) && a.date < today).map(a => a.date))].sort().slice(-2);
-    const gone = last.length < 2 ? [] : groupStudents.filter(s => (s.joinedMonth || '') <= last[0].slice(0, 7) && !t.attendance.some(a => a.studentId === s.id && last.includes(a.date)));
+    const activeGroupStudents = groupStudents.filter(s => !s.archived);
+    const gone = last.length < 2 ? [] : activeGroupStudents.filter(s => (s.joinedMonth || '') <= last[0].slice(0, 7) && !t.attendance.some(a => a.studentId === s.id && last.includes(a.date)));
     const revGuests = (isRevision && activeRev)
       ? (t.revisionGuests || []).filter(g => g.revisionId === activeRev.id).slice().reverse()
       : [];
@@ -669,7 +673,7 @@
     ` : '';
     const rushInfo = (isRevision && activeRev)
       ? revQuickBarHtml
-      : (`<div class="rush-count">حضر ${groupStudents.filter(s => here.has(s.id)).length} من ${groupStudents.length}</div>` + (gone.length ? `<div class="rush-warn">⚠️ غابوا آخر حصتين: ${gone.map(s => E.escHtml(s.name)).join('، ')}</div>` : ''));
+      : (gone.length ? `<div class="rush-warn">⚠️ غابوا آخر حصتين: ${gone.map(s => E.escHtml(s.name)).join('، ')}</div>` : '');
 
     const backupReminderHtml = shouldShowWeeklyBackupReminder(t) ? `
       <div class="backup-reminder-bar" id="backupReminderBar">
@@ -689,11 +693,11 @@
         <div class="rush-head">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <h2 class="section-title" style="margin:0;">${isRevision ? (activeRev ? `مراجعة: ${E.escHtml(activeRev.title)}` : 'المراجعات النهائية') : (isExtra ? `حصة إضافية: ${E.escHtml(ui.extraSessionTitle)}` : E.escHtml(sessGroup ? sessGroup.name : 'الحصة الحالية'))} (${sheetStudents.length})</h2>
-            <span style="font-size:12px; font-weight:800; color:var(--text-muted);">حضور ${presentTodayCount}/${groupStudents.length}${canSeeRev ? ` • ${ms.totalCollected} ج.م` : ''}</span>
+            <span style="font-size:12px; font-weight:800; color:var(--text-muted);">حضور ${presentTodayCount}/${activeGroupStudents.length}${canSeeRev ? ` • ${ms.totalCollected} ج.م` : ''}</span>
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <button type="button" class="btn btn-primary btn-sm" id="btnEndSession">🏁 إنهاء الحصة${!isExtra && !isRevision && absents.length ? ` (${absents.length} غائب)` : ''}</button>
-            ${can('stu') ? `<button type="button" class="btn btn-outline btn-sm" id="btnRushAddStu">${ICONS.plus}<span>طالب</span></button>` : ''}
+            ${isRevision ? (activeRev ? `<button type="button" class="btn btn-outline btn-sm" id="btnRushAddGuest">${ICONS.plus}<span>ضيف مراجعة</span></button>` : '') : (can('stu') ? `<button type="button" class="btn btn-outline btn-sm" id="btnRushAddStu">${ICONS.plus}<span>طالب</span></button>` : '')}
             <button type="button" class="btn btn-outline btn-sm" id="btnMoreTools">⋯ المزيد</button>
           </div>
         </div>
@@ -710,12 +714,12 @@
               const rp = activeRev ? E.getStudentRevisionPayment(t, s.id, activeRev.id) : null;
               const fee = activeRev ? (Number(activeRev.fee) || 0) : 0;
               payBtnHtml = activeRev
-                ? `<button type="button" class="rush-pill-btn ${rp ? 'done' : ''}" data-rush-rev="${s.id}" ${!rp && !can('pay') ? 'disabled style="opacity:0.55;"' : ''}>${rp ? `✓ ${rp.amount} ج.م` : (fee > 0 ? `تحصيل ${fee}` : 'مجاني')}</button>`
+                ? `<button type="button" class="rush-pill-btn ${rp ? 'done' : (fee > 0 ? 'unpaid' : '')}" data-rush-rev="${s.id}" ${!rp && !can('pay') ? 'disabled style="opacity:0.55;"' : ''}>${rp ? `✓ ${rp.amount} ج.م` : (fee > 0 ? `تحصيل ${fee}` : 'مجاني')}</button>`
                 : `<span style="font-size:12px; color:var(--text-muted);">—</span>`;
             } else if (isExtra) {
               const ep = E.getStudentExtraPayment(t, s.id, date);
               const fee = Number(ui.extraSessionFee) || 0;
-              payBtnHtml = `<button type="button" class="rush-pill-btn ${ep ? 'done' : ''}" data-rush-extra="${s.id}" ${!ep && !can('pay') ? 'disabled style="opacity:0.55;"' : ''}>${ep ? `✓ ${ep.amount} ج.م` : (fee > 0 ? `تحصيل ${fee}` : 'مجاني')}</button>`;
+              payBtnHtml = `<button type="button" class="rush-pill-btn ${ep ? 'done' : (fee > 0 ? 'unpaid' : '')}" data-rush-extra="${s.id}" ${!ep && !can('pay') ? 'disabled style="opacity:0.55;"' : ''}>${ep ? `✓ ${ep.amount} ج.م` : (fee > 0 ? `تحصيل ${fee}` : 'مجاني')}</button>`;
             } else {
               const curFee = E.getStudentMonthlyFee(t, s, month);
               const paidAmt = E.getPaidAmount(t, s.id, month);
@@ -723,7 +727,7 @@
               const lbl = paidAll
                 ? (curFee === 0 ? '✓ معفي' : '✓ مدفوع')
                 : (unpaid.length > 1 ? `متأخر (${unpaid.length})` : (paidAmt > 0 ? `متبقي ${remAmt}` : `تحصيل ${curFee}`));
-              payBtnHtml = `<button type="button" class="rush-pill-btn ${paidAll ? 'done' : (unpaid.length > 1 ? 'late' : '')}" data-rush-pay="${s.id}" ${!paidAll && !can('pay') ? 'disabled style="opacity:0.55;"' : ''}>${lbl}</button>`;
+              payBtnHtml = `<button type="button" class="rush-pill-btn ${paidAll ? 'done' : (unpaid.length > 1 ? 'late' : 'unpaid')}" data-rush-pay="${s.id}" ${!paidAll && !can('pay') ? 'disabled style="opacity:0.55;"' : ''}>${lbl}</button>`;
             }
             return `
               <div class="session-stu-row">
@@ -733,7 +737,6 @@
                     <span>${E.escHtml(s.name)}</span>
                     ${s.archived ? '<span class="pill pill-warn" style="font-size:10px;">مؤرشف</span>' : ''}
                   </div>
-                  <div class="session-stu-sub">اضغط على الاسم للمذكرات والواتساب وتقرير ولي الأمر</div>
                 </button>
                 <div class="session-stu-actions">
                   <button type="button" class="rush-pill-btn ${rec ? 'done' : ''}" data-rush-att="${s.id}">${rec ? '✓ حاضر' : 'حضور'}</button>
@@ -745,7 +748,7 @@
             <div style="text-align:center; padding:26px 14px;">
               <div style="font-size:16px; font-weight:900; margin-bottom:6px;">النظام جاهز وفارغ تماماً ✨</div>
               <div style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">ابدأ بإضافة أول مجموعة بالاسم والموعد والاشتراك الذي تحدده، ثم أضف طلابك.</div>
-              ${can('stu') ? `<button type="button" class="btn btn-primary" id="btnEmptyAddGroup">+ إضافة أول مجموعة الآن</button>` : ''}
+              ${isOwner() ? `<button type="button" class="btn btn-primary" id="btnEmptyAddGroup">+ إضافة أول مجموعة الآن</button>` : ''}
             </div>
           ` : `<div class="empty-state">لا يوجد طلاب مطابقون — اضغط <strong>«+ طالب»</strong> لإضافة طالب جديد.</div>`}`}
         </div>
@@ -822,6 +825,7 @@
     document.getElementById('btnRushBulkImport')?.addEventListener('click', () => openBulkImportModal());
     document.getElementById('btnEmptyAddGroup')?.addEventListener('click', () => openGroupFormModal(null));
     document.getElementById('btnToggleExpress')?.addEventListener('click', () => {
+      if (!isOwner()) return showToast('تبديل التحصيل بلمسة للمدرس فقط');
       ui.expressCollect = !ui.expressCollect;
       try { localStorage.setItem('mutabaat_express_collect', ui.expressCollect ? '1' : '0'); } catch (e) {}
       showToast(ui.expressCollect ? '⚡ تم تفعيل التحصيل الفوري بلمسة واحدة' : 'تم التحويل للتحصيل بنافذة تأكيد');
@@ -1294,7 +1298,7 @@
         <section class="b-tile">
           <div class="section-head">
             <h2 class="section-title">المجموعات والأسعار الشهرية</h2>
-            ${can('stu') ? `<button type="button" class="btn btn-primary btn-sm" id="btnAddGroup">${ICONS.plus}<span>مجموعة جديدة</span></button>` : ''}
+            ${isOwner() ? `<button type="button" class="btn btn-primary btn-sm" id="btnAddGroup">${ICONS.plus}<span>مجموعة جديدة</span></button>` : ''}
           </div>
           <div class="list-stack">
             ${t.groups.map(g => {
@@ -1688,6 +1692,19 @@
               <div><div style="font-weight:800;">إظهار إجمالي الإيرادات للسكرتير</div><div style="font-size:12px; color:var(--text-muted);">مغلق افتراضياً للحفاظ على الخصوصية</div></div>
               <input type="checkbox" id="chkAsstRev" ${t.assistantCanSeeRevenue ? 'checked' : ''} style="width:20px; height:20px;" />
             </label>
+            <div class="settings-row" id="rowStartNewTerm" style="background:rgba(30,58,95,0.06); border-radius:12px;">
+              <div>
+                <div style="font-weight:900; color:var(--primary);">🎓 بدء ترم جديد (${t.currentTerm === 'term2' ? 'الترم الحالي: الثاني' : 'الترم الحالي: الأول'})</div>
+                <div style="font-size:12px; color:var(--text-muted);">أرشفة اللي مشيوا + فصل امتحانات ومذكرات الترم الأول مع بقاء طلابك ومجموعاتك</div>
+              </div>
+              <span>←</span>
+            </div>
+            ${(t.termArchives && t.termArchives.length) ? `
+              <div class="settings-row" id="rowViewTermArchive">
+                <div><div style="font-weight:800;">📂 أرشيف الترم السابق (${t.termArchives.length})</div><div style="font-size:12px; color:var(--text-muted);">مراجعة الامتحانات والمذكرات والمراجعات المؤرشفة</div></div>
+                <span>←</span>
+              </div>
+            ` : ''}
             <div class="settings-row" id="rowExportCsv">
               <div><div style="font-weight:800;">تصدير كشف Excel عربي (CSV)</div><div style="font-size:12px; color:var(--text-muted);">كشف كامل بالطلاب وحالة السداد والمتأخرات</div></div>
               <span>←</span>
@@ -1724,6 +1741,8 @@
     const t = getTeacher();
     document.getElementById('rowManageAssistants')?.addEventListener('click', openAssistantsModal);
     document.getElementById('chkAsstRev')?.addEventListener('change', (e) => { t.assistantCanSeeRevenue = e.target.checked; saveState(); showToast('تم تحديث صلاحية السكرتير'); });
+    document.getElementById('rowStartNewTerm')?.addEventListener('click', openStartTermModal);
+    document.getElementById('rowViewTermArchive')?.addEventListener('click', openTermArchiveModal);
     document.getElementById('rowExportCsv')?.addEventListener('click', exportCsvReport);
     document.getElementById('rowExportJson')?.addEventListener('click', exportJsonBackup);
     document.getElementById('inRestore')?.addEventListener('change', async e => {
@@ -2484,6 +2503,7 @@
   }
 
   function openGroupFormModal(gid) {
+    if (!gid && !isOwner()) return showToast('إضافة مجموعة جديدة للمدرس فقط');
     if (!can('stu') && !isOwner()) return showToast('إدارة المجموعات مش من صلاحياتك');
     const t = getTeacher();
     const ed = gid ? E.getGroupById(t, gid) : null;
@@ -3135,7 +3155,18 @@
     if (!s) return;
     const h = E.escHtml;
     const g = E.getGroupById(t, s.groupId);
-    const month = (ui.activeDate || TODAY).slice(0, 7);
+    const date = ui.activeDate || TODAY;
+    const month = date.slice(0, 7);
+    const sessGid = ensureActiveSessionGroup(t);
+    const isRevSess = sessGid === 'revision';
+    const sessGrp = (!isRevSess && sessGid !== 'extra') ? E.getGroupById(t, sessGid) : null;
+    const revKey = 'rev:' + (ui.activeRevisionId || 'general');
+    const effKey = isRevSess ? revKey : sessGid;
+    const isMakeup = !isRevSess && E.isMakeupAttendance(s, sessGid);
+    const matchAtt = (a) => a.studentId === s.id && a.date === date && (
+      isRevSess ? a.sessionGroupId === revKey : !(a.sessionGroupId || '').startsWith('rev:')
+    );
+    const attToday = t.attendance.find(a => matchAtt(a) && a.status === 'present');
     const visibleBooklets = E.getBookletsForGrade(t, g ? g.grade : '');
     const activeBooklet = (ui.activeBookletId && visibleBooklets.find(b => b.id === ui.activeBookletId)) || visibleBooklets[0] || null;
     const bkPay = activeBooklet ? E.getStudentBookletPayment(t, s.id, activeBooklet.id) : null;
@@ -3146,6 +3177,14 @@
 
     openModal(`${s.name} (#${s.code})`, `
       <div style="display:flex; flex-direction:column; gap:10px;">
+        <button type="button" class="btn ${attToday ? 'btn-outline' : 'btn-primary'} btn-sm" id="qsAttendBtn" style="width:100%; min-height:44px; font-weight:900;">
+          ${attToday
+            ? `✓ مسجّل حضور اليوم${attToday.isMakeup ? ' (تعويض)' : ''} — اضغط لإلغاء التحضير`
+            : (isMakeup
+                ? `✓ تسجيل حضور تعويض في ${h(sessGrp ? sessGrp.name : 'الحصة الحالية')}`
+                : '✓ تسجيل حضور اليوم')}
+        </button>
+        ${isMakeup && !attToday ? `<div style="font-size:12px; color:var(--primary); background:var(--bg); padding:7px 10px; border-radius:10px; border:1px dashed var(--primary);">حضور تعويض لحصة واحدة فقط — لن يتغير مجموعته الأصلية ولن يُحسب غائباً في مجموعته.</div>` : ''}
         <div style="padding:10px 12px; border-radius:14px; background:var(--bg); border:1px solid var(--border); font-size:13px;">
           <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
             <span>المجموعة: <strong>${h(g ? g.name : '—')}</strong></span>
@@ -3173,6 +3212,22 @@
       </div>
     `);
 
+    document.getElementById('qsAttendBtn')?.addEventListener('click', () => {
+      const curT = getTeacher();
+      const ex = curT.attendance.find(a => matchAtt(a) && a.status === 'present');
+      if (ex) {
+        curT.attendance = curT.attendance.filter(a => !matchAtt(a));
+        saveState(); closeModal(); renderApp(); showToast('تم إلغاء التحضير');
+      } else {
+        recordAttendance(s.id, date, effKey, null, null);
+        E.playChime('success', state.muted); closeModal(); renderApp();
+        showToast(isMakeup ? `✓ تم تسجيل حضور تعويض لـ ${s.name}` : `✓ تم تسجيل حضور ${s.name}`, () => {
+          const c2 = getTeacher();
+          c2.attendance = (c2.attendance || []).filter(a => !matchAtt(a));
+          saveState(); renderApp(); showToast('تم التراجع عن التحضير ↩');
+        });
+      }
+    });
     document.getElementById('qsParentRep')?.addEventListener('click', () => openParentReportModal(s.id));
     document.getElementById('qsWaPresent')?.addEventListener('click', () => sendPresentWA(s.id));
     document.getElementById('qsOpenProfile')?.addEventListener('click', () => {
@@ -3259,6 +3314,189 @@
     }));
   }
 
+
+  function openAddRevisionGuestModal() {
+    const t = getTeacher();
+    const rv = (ui.activeRevisionId && (t.revisions || []).find(r => r.id === ui.activeRevisionId)) || (t.revisions || [])[0];
+    if (!rv) return showToast('أنشئ حصة مراجعة أولاً');
+    const h = E.escHtml;
+    openModal(`+ ضيف مراجعة — ${rv.title}`, `
+      <form id="modRevGuestForm" class="form-grid">
+        <div style="font-size:12.5px; color:var(--text-muted); background:var(--bg); padding:8px 10px; border-radius:10px;">
+          يُسجّل كطالب خارجي لحصة المراجعة فقط — خارج المجموعات وبدون اشتراك شهري.
+        </div>
+        <div class="field">
+          <label>اسم الطالب الخارجي *</label>
+          <input type="text" id="mrgName" class="input" required placeholder="الاسم ثلاثي..." />
+        </div>
+        <div class="field">
+          <label>رقم ولي الأمر (اختياري)</label>
+          <input type="tel" id="mrgPhone" class="input" placeholder="010..." style="direction:ltr; text-align:right;" />
+        </div>
+        <div class="field">
+          <label>رسوم المراجعة (ج.م)</label>
+          <input type="number" id="mrgFee" class="input" min="0" value="${Number(rv.fee) || 0}" ${!isOwner() ? 'readonly style="opacity:0.7;"' : ''} />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">⚡ تسجيل حضور ودفع الضيف ✓</button>
+      </form>
+    `);
+    document.getElementById('modRevGuestForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const curT = getTeacher();
+      const name = (document.getElementById('mrgName').value || '').trim();
+      const phone = (document.getElementById('mrgPhone').value || '').trim();
+      const fee = Math.max(0, Number(document.getElementById('mrgFee').value) || 0);
+      if (!name) return;
+      if (fee > 0 && !can('pay')) return showToast('التحصيل مش من صلاحياتك');
+      const gid = 'rg_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+      const guest = { id: gid, revisionId: rv.id, name, phone, amount: fee, paidAt: TODAY, recordedBy: currentActorName() };
+      curT.revisionGuests = curT.revisionGuests || [];
+      curT.revisionGuests.push(guest);
+      saveState(); E.playChime('success', state.muted); closeModal(); renderApp();
+      showToast(`✓ تم تسجيل الضيف ${name} (${fee} ج.م)`, () => {
+        const c2 = getTeacher();
+        c2.revisionGuests = (c2.revisionGuests || []).filter(x => x.id !== gid);
+        saveState(); renderApp(); showToast('تم التراجع عن تسجيل الضيف ↩');
+      });
+    });
+  }
+
+  function openStartTermModal() {
+    if (!isOwner()) return showToast('إدارة الترم من صلاحية المدرس فقط');
+    const t = getTeacher();
+    const h = E.escHtml;
+    const activeStudents = (t.students || []).filter(s => !s.archived);
+    const nextTermLabel = t.currentTerm === 'term2' ? 'ترم جديد' : 'الترم الثاني';
+    const defMonth = (() => {
+      const [y, m] = THIS_MONTH.split('-').map(Number);
+      const ny = m === 12 ? y + 1 : y;
+      const nm = m === 12 ? 1 : m + 1;
+      return `${ny}-${String(nm).padStart(2, '0')}`;
+    })();
+
+    openModal(`🎓 بدء ${nextTermLabel}`, `
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div style="font-size:12.5px; color:var(--text-muted); background:var(--bg); padding:10px 12px; border-radius:12px; line-height:1.7;">
+          • الطلاب المحددون بالصح <b>يكملون معك</b> بنفس الكارنيهات والأكواد.<br/>
+          • أي طالب <b>تشيل الصح من قدامه</b> يتأرشف تلقائياً (تتوقف متأخراته الجديدة مع حفظ سجله القديم).<br/>
+          • تُحفظ امتحانات ومذكرات ومراجعات الترم الحالي في <b>الأرشيف</b> ليبدأ ${nextTermLabel} نضيفاً.
+        </div>
+
+        <div class="field" style="margin:0;">
+          <label>شهر بداية ${nextTermLabel} (للطلاب الجدد والمجموعات):</label>
+          <input type="month" id="inTermStartMonth" class="input" value="${h(defMonth)}" />
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong style="font-size:13px;">الطلاب المكمّلون (${activeStudents.length} طالب):</strong>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" id="btnTermSelAll" style="min-height:30px; font-size:11.5px;">تحديد الكل</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnTermSelNone" style="min-height:30px; font-size:11.5px;">إلغاء الكل</button>
+          </div>
+        </div>
+
+        <div style="max-height:210px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding:6px; border:1px solid var(--border); border-radius:12px; background:var(--bg);">
+          ${activeStudents.length ? activeStudents.map(s => {
+            const g = E.getGroupById(t, s.groupId);
+            return `
+              <label style="display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:10px; background:var(--surface); cursor:pointer; font-size:13px;">
+                <input type="checkbox" class="chk-term-keep" value="${h(s.id)}" checked style="width:18px; height:18px;" />
+                <span style="flex:1; font-weight:800;">${h(s.name)} <span style="font-size:11px; color:var(--text-muted);">(#${h(s.code)} • ${h(g ? g.name : '')})</span></span>
+              </label>
+            `;
+          }).join('') : `<div style="text-align:center; padding:12px; color:var(--text-muted); font-size:12.5px;">لا يوجد طلاب نشطون حالياً</div>`}
+        </div>
+
+        <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; cursor:pointer;">
+          <input type="checkbox" id="chkTermAutoBackup" checked style="width:18px; height:18px;" />
+          <span>حفظ نسخة احتياطية JSON تلقائياً قبل بدء ${nextTermLabel}</span>
+        </label>
+
+        <button type="button" class="btn btn-primary" id="btnConfirmStartTerm" style="width:100%;">🎓 تأكيد وبدء ${nextTermLabel} الآن</button>
+      </div>
+    `);
+
+    document.getElementById('btnTermSelAll')?.addEventListener('click', () => {
+      document.querySelectorAll('.chk-term-keep').forEach(c => { c.checked = true; });
+    });
+    document.getElementById('btnTermSelNone')?.addEventListener('click', () => {
+      document.querySelectorAll('.chk-term-keep').forEach(c => { c.checked = false; });
+    });
+    document.getElementById('btnConfirmStartTerm')?.addEventListener('click', () => {
+      const startM = document.getElementById('inTermStartMonth').value || defMonth;
+      const keepIds = new Set(Array.from(document.querySelectorAll('.chk-term-keep:checked')).map(c => c.value));
+      const doBackup = Boolean(document.getElementById('chkTermAutoBackup')?.checked);
+      if (doBackup) exportJsonBackup();
+
+      const curT = getTeacher();
+      const prevLabel = curT.currentTerm === 'term2' ? 'ترم سابق' : 'الترم الأول';
+      const archiveEntry = {
+        id: 'arch_' + Date.now(),
+        label: prevLabel,
+        archivedAt: TODAY,
+        termStartMonth: curT.termStartMonth || '',
+        examsCount: (curT.exams || []).length,
+        bookletsCount: (curT.booklets || []).length,
+        revisionsCount: (curT.revisions || []).length,
+        exams: (curT.exams || []).slice(),
+        booklets: (curT.booklets || []).slice(),
+        revisions: (curT.revisions || []).slice(),
+        revisionGuestsCount: (curT.revisionGuests || []).length
+      };
+      curT.termArchives = curT.termArchives || [];
+      curT.termArchives.unshift(archiveEntry);
+
+      let archivedCount = 0;
+      (curT.students || []).forEach(s => {
+        if (!s.archived && !keepIds.has(s.id)) {
+          s.archived = true;
+          s.archivedMonth = THIS_MONTH;
+          archivedCount++;
+        }
+      });
+
+      (curT.groups || []).forEach(g => { g.defaultJoinedMonth = startM; });
+      curT.exams = [];
+      curT.booklets = [];
+      curT.revisions = [];
+      curT.revisionGuests = [];
+      curT.currentTerm = 'term2';
+      curT.termStartMonth = startM;
+      ui.activeBookletId = '';
+      ui.activeRevisionId = '';
+      saveState(); closeModal(); renderApp();
+      showToast(`🎓 تم بدء ${nextTermLabel} (من ${E.formatMonthAr(startM)})${archivedCount ? ` وأرشفة ${archivedCount} طالب` : ''} ✓`);
+    });
+  }
+
+  function openTermArchiveModal() {
+    if (!isOwner()) return showToast('أرشيف الترم من صلاحية المدرس فقط');
+    const t = getTeacher();
+    const h = E.escHtml;
+    const list = t.termArchives || [];
+    openModal('📂 أرشيف الترم السابق', `
+      <div style="display:flex; flex-direction:column; gap:10px; max-height:65vh; overflow-y:auto;">
+        ${list.length ? list.map(a => `
+          <div style="padding:12px; border-radius:14px; background:var(--bg); border:1px solid var(--border);">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:14px;">${h(a.label || 'الترم الأول')}</strong>
+              <span style="font-size:11.5px; color:var(--text-muted);">أُرشِف في ${h(E.formatDateAr(a.archivedAt || TODAY))}</span>
+            </div>
+            <div style="font-size:12.5px; color:var(--text-muted); margin-top:6px;">
+              📝 امتحانات: <b>${a.examsCount || 0}</b> • 📘 مذكرات: <b>${a.bookletsCount || 0}</b> • ★ مراجعات: <b>${a.revisionsCount || 0}</b> • ضيوف مراجعة: <b>${a.revisionGuestsCount || 0}</b>
+            </div>
+            ${(a.exams && a.exams.length) ? `
+              <div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); font-size:12px;">
+                <strong>امتحانات الترم المؤرشف:</strong>
+                ${a.exams.slice(0, 8).map(ex => `<div style="margin-top:3px;">• ${h(ex.title)} (${h(ex.date || '')}) — من ${ex.maxScore}</div>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `).join('') : `<div class="empty-state">لا توجد بيانات مؤرشفة بعد.</div>`}
+      </div>
+    `);
+  }
+
   function openMoreToolsModal() {
     const t = getTeacher();
     const h = E.escHtml;
@@ -3272,10 +3510,10 @@
       <div style="display:flex; flex-direction:column; gap:12px;">
         <div class="more-tools-grid">
           ${can('stu') ? `<button type="button" class="more-tool-btn" id="mtBulkImport">📥 استيراد Excel / لصق</button>` : ''}
-          ${can('stu') ? `<button type="button" class="more-tool-btn" id="mtAddGroup">➕ مجموعة جديدة</button>` : ''}
+          ${isOwner() ? `<button type="button" class="more-tool-btn" id="mtAddGroup">➕ مجموعة جديدة</button>` : ''}
           <button type="button" class="more-tool-btn" id="mtBatchA4">🖨 كارنيهات A4</button>
           ${canSeeRev ? `<button type="button" class="more-tool-btn" id="mtExcel">📊 كشف Excel المالي</button>` : ''}
-          <button type="button" class="more-tool-btn" id="mtToggleExpress">⚡ تحصيل بلمسة: ${ui.expressCollect ? 'مفعّل' : 'موقوف'}</button>
+          ${isOwner() ? `<button type="button" class="more-tool-btn" id="mtToggleExpress">⚡ تحصيل بلمسة: ${ui.expressCollect ? 'مفعّل' : 'موقوف'}</button>` : ''}
           <button type="button" class="more-tool-btn" id="mtTour">❓ جولة التعليمات</button>
         </div>
 
@@ -3307,6 +3545,7 @@
     document.getElementById('mtExcel')?.addEventListener('click', () => { closeModal(); exportCsvReport(); });
     document.getElementById('mtTour')?.addEventListener('click', () => { closeModal(); startTour(); });
     document.getElementById('mtToggleExpress')?.addEventListener('click', () => {
+      if (!isOwner()) return showToast('تبديل التحصيل بلمسة للمدرس فقط');
       ui.expressCollect = !ui.expressCollect;
       try { localStorage.setItem('mutabaat_express_collect', ui.expressCollect ? '1' : '0'); } catch (e) {}
       showToast(ui.expressCollect ? '⚡ تم تفعيل التحصيل الفوري بلمسة واحدة' : 'تم التحويل للتحصيل بنافذة تأكيد');
@@ -3326,6 +3565,7 @@
     if (qBtn) { openStudentQuickSheet(qBtn.getAttribute('data-open-quick')); return; }
     if (e.target.closest('#btnEndSession')) { openEndSessionModal(); return; }
     if (e.target.closest('#btnMoreTools')) { openMoreToolsModal(); return; }
+    if (e.target.closest('#btnRushAddGuest')) { openAddRevisionGuestModal(); return; }
     if (e.target.closest('#btnWeeklyBackupNow')) { exportJsonBackup(); return; }
     if (e.target.closest('#btnWeeklyBackupSnooze')) {
       try { localStorage.setItem('mutabaat_backup_snooze_until', String(Date.now() + 24 * 60 * 60 * 1000)); } catch (err) {}
